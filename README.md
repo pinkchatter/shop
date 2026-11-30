@@ -40,4 +40,16 @@ Set `DATABASE_URL` to use Postgres; otherwise data lives in an embedded database
 - `apps/web` — React + Vite + Tailwind mini-app.
 - `packages/shared` — types shared by both.
 
-Item and case artwork in `apps/web/public/art` is from [3dicons](https://3dicons.co) by Vijay Verma, released under CC0.
+## Prizes and prices
+
+Prizes are real Telegram gifts, valued in Stars. The numbers in `apps/api/src/catalog.ts` are a snapshot taken on 30 November 2026 and do not update themselves.
+
+- **Regular gifts** (Love Heart … Gem) use the fixed price Telegram sells them for: 15, 25, 50 or 100 Stars.
+- **Collectible gifts** (Lol Pop … Plush Pepe) use the cheapest listing across marketplaces in TON, as reported by [Sales Tracker](https://salestracker.tg/gifts) and cross-checked against Fragment floors on [TG Gifts](https://tggifts.com/floors). TON is converted to Stars at 1 TON = $0.957 and 1 Star = $0.013, the rate Telegram pays a bot owner per Star.
+
+To refresh, edit the `market` rates and the TON floors in the catalog, then run `pnpm -r test`: it fails if any paid case's average return leaves the 85–92% band, which means the odds need retuning.
+
+## Artwork
+
+- `apps/web/public/gifts` — Telegram gift artwork, which belongs to Telegram and is not openly licensed. The files were downloaded from the [@GiftChanges](https://t.me/GiftChanges) API, whose terms require a credit visible to users; it is shown at the bottom of the Profile screen.
+- `apps/web/public/art` — case covers and interface art from [3dicons](https://3dicons.co) by Vijay Verma, released under CC0.

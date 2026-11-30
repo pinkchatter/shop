@@ -64,6 +64,8 @@ export function ProfileScreen() {
           ))}
         </div>
       </section>
+
+      <p className="pt-2 text-center text-[11px] text-white/30">{t('profile.credits')}</p>
     </div>
   );
 }
