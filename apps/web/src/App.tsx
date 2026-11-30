@@ -50,7 +50,7 @@ export function App() {
     const outside = me.error instanceof ApiError && me.error.status === 401;
     return (
       <Centered>
-        <img src="/emoji/glowing-star.png" alt="" className="h-28 w-28 animate-float" />
+        <img src="/art/star.webp" alt="" className="h-28 w-28 animate-float" />
         <h1 className="mt-6 font-display text-[22px] font-bold leading-tight">
           {outside ? t('gate.title') : t('error.internal')}
         </h1>

@@ -57,7 +57,7 @@ export function InventoryScreen() {
       <div className="px-4">
         <SectionTitle>{t('inv.title')}</SectionTitle>
         <div className="card flex flex-col items-center px-6 py-10 text-center">
-          <img src="/emoji/backpack.png" alt="" className="h-24 w-24 animate-float" />
+          <img src="/art/ui-empty.webp" alt="" className="h-24 w-24 animate-float" />
           <h3 className="mt-4 font-display text-[17px] font-bold">{t('inv.empty.title')}</h3>
           <p className="mt-1.5 text-[14px] text-muted">{t('inv.empty.text')}</p>
           <button className="btn btn-primary mt-6" onClick={() => ui().set({ tab: 'cases' })}>

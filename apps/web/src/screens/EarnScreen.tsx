@@ -14,7 +14,7 @@ function Card({ image, title, text, children }: { image: string; title: string; 
   return (
     <section className="card p-4">
       <div className="flex items-center gap-3.5">
-        <img src={`/emoji/${image}.png`} alt="" className="h-14 w-14 drop-shadow-[0_8px_12px_rgba(0,0,0,.4)]" />
+        <img src={`/art/${image}.webp`} alt="" className="h-14 w-14 drop-shadow-[0_8px_12px_rgba(0,0,0,.4)]" />
         <div className="min-w-0">
           <h3 className="font-display text-[16px] font-bold leading-tight">{title}</h3>
           <p className="mt-1 text-[13px] leading-snug text-muted">{text}</p>
@@ -76,7 +76,7 @@ export function EarnScreen() {
     <div className="px-4">
       <SectionTitle>{t('earn.title')}</SectionTitle>
       <div className="space-y-3">
-        <Card image="gift" title={t('earn.daily.title')} text={t('earn.daily.text')}>
+        <Card image="case-daily" title={t('earn.daily.title')} text={t('earn.daily.text')}>
           <button
             className={`btn w-full tabular-nums ${cooldown > 0 ? 'btn-ghost' : 'btn-primary'}`}
             onClick={() => ui().set({ caseId: 'daily' })}
@@ -85,12 +85,12 @@ export function EarnScreen() {
           </button>
         </Card>
 
-        <Card image="ticket" title={t('promo.title')} text={t('promo.text')}>
+        <Card image="ui-promo" title={t('promo.title')} text={t('promo.text')}>
           <Promo />
         </Card>
 
         <Card
-          image="party"
+          image="ui-invite"
           title={t('ref.title')}
           text={t('ref.text', { percent: Math.round(REFERRAL_RATE * 100) })}
         >

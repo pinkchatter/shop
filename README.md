@@ -40,4 +40,4 @@ Set `DATABASE_URL` to use Postgres; otherwise data lives in an embedded database
 - `apps/web` — React + Vite + Tailwind mini-app.
 - `packages/shared` — types shared by both.
 
-Item artwork in `apps/web/public/emoji` is [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, MIT licensed.
+Item and case artwork in `apps/web/public/art` is from [3dicons](https://3dicons.co) by Vijay Verma, released under CC0.

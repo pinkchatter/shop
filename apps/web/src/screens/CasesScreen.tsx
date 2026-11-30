@@ -21,17 +21,17 @@ function Hero({ cooldown }: { cooldown: number }) {
     >
       <span className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-cyan/40 blur-3xl" />
       <span className="absolute -bottom-20 left-10 h-44 w-44 rounded-full bg-fuchsia-500/35 blur-3xl" />
-      <img src="/emoji/sparkles.png" alt="" className="absolute right-[42%] top-3 h-7 w-7 animate-float opacity-90" />
+      <img src="/art/ui-spark.webp" alt="" className="absolute right-[42%] top-3 h-7 w-7 animate-float opacity-90" />
       <img
-        src="/emoji/star.png"
+        src="/art/star.webp"
         alt=""
         className="absolute bottom-4 right-[38%] h-6 w-6 animate-float [animation-delay:-2s]"
         style={{ '--tilt': '-14deg' } as React.CSSProperties}
       />
       <img
-        src="/emoji/gift.png"
+        src="/art/case-daily.webp"
         alt=""
-        className="absolute -right-3 bottom-1 h-[150px] w-[150px] animate-float drop-shadow-[0_18px_22px_rgba(10,5,60,.55)] [animation-delay:-1s]"
+        className="absolute right-1 bottom-2 h-[140px] w-[140px] animate-float drop-shadow-[0_18px_22px_rgba(10,5,60,.55)] [animation-delay:-1s]"
         style={{ '--tilt': '8deg' } as React.CSSProperties}
       />
       <div className="relative max-w-[58%]">
