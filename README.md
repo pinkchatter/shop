@@ -28,6 +28,8 @@ pnpm typecheck
 
 ## Connect the real bot
 
+The bot is a program that has to keep running on a server with a public https address; Telegram does not host it. Any VPS or Node hosting works. It needs Node.js 22 or newer (tested on 24) and pnpm.
+
 1. Copy `.env.example` to `.env` and set `BOT_TOKEN` (from @BotFather) and `WEBAPP_URL` (the public https address of the app).
 2. For crypto payments, create an app in @send → Crypto Pay, set `CRYPTO_PAY_TOKEN`, and point its webhook at `<WEBAPP_URL>/api/webhooks/cryptopay`.
 3. `pnpm build && pnpm start` — one Node process serves the API and the built mini-app, and runs the bot with long polling.
