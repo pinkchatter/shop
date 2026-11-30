@@ -1,0 +1,160 @@
+import { createHmac } from 'node:crypto';
+import type { OpenResult } from '@stellz/shared';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app';
+import { caseById } from '../src/catalog';
+import { loadConfig } from '../src/config';
+import { createCryptoPay } from '../src/cryptopay';
+import { createDb, type Db } from '../src/db';
+import { hashSeed, pick, roll } from '../src/fairness';
+import { promoCodes } from '../src/schema';
+import { ensureUser } from '../src/users';
+
+const cryptoToken = '1:crypto-test';
+const cryptoPay = createCryptoPay(cryptoToken, { testnet: true, starsPerUsd: 65 });
+const crypto = { ...cryptoPay, createInvoice: async (id: number) => ({ id: `inv-${id}`, url: 'https://t.me/send' }) };
+
+let db: Db;
+let app: Awaited<ReturnType<typeof buildApp>>;
+
+beforeAll(async () => {
+  ({ db } = await createDb());
+  app = await buildApp({ db, config: loadConfig({}), crypto });
+  await db.insert(promoCodes).values({ code: 'HELLO', amount: 40, maxUses: 1 });
+});
+
+async function call<T = any>(method: 'GET' | 'POST', url: string, userId?: number, body?: object) {
+  const res = await app.inject({
+    method,
+    url,
+    headers: userId ? { 'x-dev-user': String(userId) } : {},
+    payload: body,
+  });
+  return { status: res.statusCode, body: res.json() as T };
+}
+
+describe('cases', () => {
+  it('requires a user', async () => {
+    expect((await call('GET', '/api/me')).status).toBe(401);
+  });
+
+  it('charges for a case, stores the drop and lets it be sold once', async () => {
+    const broke = await call('POST', '/api/cases/stardust/open', 1);
+    expect(broke).toEqual({ status: 402, body: { error: 'insufficient_funds' } });
+    // A rejected opening must not consume a nonce.
+    expect((await call('GET', '/api/fairness', 1)).body.nonce).toBe(0);
+
+    await call('POST', '/api/topup/dev', 1, { amount: 100 });
+    const opened = await call<OpenResult>('POST', '/api/cases/stardust/open', 1);
+    expect(opened.status).toBe(200);
+    expect(opened.body.balance).toBe(75);
+
+    const owned = await call('GET', '/api/inventory', 1);
+    expect(owned.body).toHaveLength(1);
+    expect(owned.body[0].id).toBe(opened.body.inventoryId);
+
+    const sold = await call('POST', `/api/inventory/${opened.body.inventoryId}/sell`, 1);
+    expect(sold.body.balance).toBe(75 + opened.body.item.value);
+    expect((await call('POST', `/api/inventory/${opened.body.inventoryId}/sell`, 1)).status).toBe(404);
+    expect((await call('GET', '/api/me', 1)).body.balance).toBe(75 + opened.body.item.value);
+  });
+
+  it('gives the free case once per day', async () => {
+    expect((await call('POST', '/api/cases/daily/open', 2)).status).toBe(200);
+    expect(await call('POST', '/api/cases/daily/open', 2)).toEqual({
+      status: 429,
+      body: { error: 'free_case_cooldown' },
+    });
+    expect((await call('GET', '/api/me', 2)).body.freeCaseAt).toEqual(expect.any(String));
+  });
+
+  it('produces rolls a player can verify after rotating the seed', async () => {
+    const { body: opened } = await call<OpenResult>('POST', '/api/cases/daily/open', 3);
+    const { body: rotated } = await call('POST', '/api/fairness/rotate', 3, { clientSeed: 'my seed' });
+    const { serverSeed, clientSeed } = rotated.revealed;
+
+    expect(hashSeed(serverSeed)).toBe(opened.proof.serverSeedHash);
+    const r = roll(serverSeed, clientSeed, opened.proof.nonce);
+    expect(r).toBe(opened.proof.roll);
+    expect(pick(caseById.get('daily')!.drops, r).item.id).toBe(opened.item.id);
+    expect(rotated.current).toMatchObject({ clientSeed: 'my seed', nonce: 0 });
+    expect(rotated.current.serverSeedHash).not.toBe(opened.proof.serverSeedHash);
+  });
+});
+
+describe('promo codes', () => {
+  it('redeems once per user and respects the use limit', async () => {
+    expect((await call('POST', '/api/promo', 4, { code: 'hello' })).body).toEqual({ amount: 40, balance: 40 });
+    expect((await call('POST', '/api/promo', 4, { code: 'HELLO' })).status).toBe(404);
+    expect((await call('POST', '/api/promo', 5, { code: 'HELLO' })).body).toEqual({ error: 'promo_invalid' });
+    expect((await call('POST', '/api/promo', 5, { code: 'NOPE' })).status).toBe(404);
+
+    await db.insert(promoCodes).values({ code: 'MANY', amount: 10, maxUses: 5 });
+    expect((await call('POST', '/api/promo', 5, { code: 'MANY' })).body.balance).toBe(10);
+    expect(await call('POST', '/api/promo', 5, { code: 'MANY' })).toEqual({
+      status: 409,
+      body: { error: 'promo_already_used' },
+    });
+    expect((await call('POST', '/api/promo', 4, { code: 'MANY' })).body.balance).toBe(50);
+  });
+});
+
+describe('crypto top-up', () => {
+  const webhook = (body: object, signature?: string) => {
+    const payload = JSON.stringify(body);
+    return app.inject({
+      method: 'POST',
+      url: '/api/webhooks/cryptopay',
+      headers: {
+        'content-type': 'application/json',
+        'crypto-pay-api-signature':
+          signature ?? createHmac('sha256', hashBytes(cryptoToken)).update(payload).digest('hex'),
+      },
+      payload,
+    });
+  };
+  const hashBytes = (token: string) => Buffer.from(hashSeed(token), 'hex');
+
+  it('credits a paid invoice once and pays the referrer 5%', async () => {
+    await ensureUser(db, { id: 501, first_name: 'Referrer' });
+    await ensureUser(db, { id: 502, first_name: 'Friend' }, 'ref_501');
+    expect((await call('POST', '/api/topup/crypto', 502, { amount: 1000 })).body.url).toBe('https://t.me/send');
+
+    const paid = {
+      update_type: 'invoice_paid',
+      payload: { invoice_id: 'inv-1', status: 'paid', payload: 'topup:1' },
+    };
+    expect((await webhook(paid, 'deadbeef')).statusCode).toBe(401);
+    expect((await call('GET', '/api/me', 502)).body.balance).toBe(0);
+
+    expect((await webhook(paid)).statusCode).toBe(200);
+    expect((await webhook(paid)).statusCode).toBe(200);
+    expect((await call('GET', '/api/me', 502)).body.balance).toBe(1000);
+    expect((await call('GET', '/api/me', 501)).body).toMatchObject({ balance: 50, referrals: 1 });
+  });
+});
+
+describe('production mode', () => {
+  it('accepts only signed Telegram init data', async () => {
+    const token = '99:prod';
+    const prod = await buildApp({ db, config: loadConfig({ BOT_TOKEN: token, NODE_ENV: 'production' }) });
+    const fields: Record<string, string> = {
+      auth_date: String(Math.floor(Date.now() / 1000)),
+      user: JSON.stringify({ id: 900, first_name: 'Real', username: 'real_user' }),
+    };
+    const checkString = Object.keys(fields)
+      .sort()
+      .map((k) => `${k}=${fields[k]}`)
+      .join('\n');
+    const secret = createHmac('sha256', 'WebAppData').update(token).digest();
+    const hash = createHmac('sha256', secret).update(checkString).digest('hex');
+    const initData = new URLSearchParams({ ...fields, hash }).toString();
+
+    const me = (headers: Record<string, string>) => prod.inject({ method: 'GET', url: '/api/me', headers });
+    expect((await me({ 'x-dev-user': '1' })).statusCode).toBe(401);
+    expect((await me({ authorization: `tma ${initData.replace('Real', 'Fake')}` })).statusCode).toBe(401);
+    const ok = await me({ authorization: `tma ${initData}` });
+    expect(ok.json()).toMatchObject({ id: 900, name: 'Real', username: 'real_user', devMode: false });
+    expect((await prod.inject({ method: 'POST', url: '/api/topup/dev', headers: { authorization: `tma ${initData}` }, payload: { amount: 100 } })).statusCode).toBe(404);
+  });
+});

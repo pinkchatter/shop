@@ -1,0 +1,12 @@
+{
+  "name": "stellz",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm --filter @stellz/web build",
+    "start": "pnpm --filter @stellz/api start",
+    "test": "pnpm --filter @stellz/api test",
+    "typecheck": "pnpm -r run typecheck"
+  }
+}

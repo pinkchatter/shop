@@ -1,0 +1,120 @@
+import {
+  bigint,
+  doublePrecision,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const userId = () => bigint('user_id', { mode: 'number' }).notNull();
+
+export const users = pgTable(
+  'users',
+  {
+    /** Telegram user id. */
+    id: bigint('id', { mode: 'number' }).primaryKey(),
+    name: text('name').notNull(),
+    username: text('username'),
+    photoUrl: text('photo_url'),
+    balance: integer('balance').notNull().default(0),
+    referrerId: bigint('referrer_id', { mode: 'number' }),
+    serverSeed: text('server_seed').notNull(),
+    clientSeed: text('client_seed').notNull(),
+    nonce: integer('nonce').notNull().default(0),
+    lastFreeAt: timestamp('last_free_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('users_referrer_idx').on(t.referrerId)],
+);
+
+/** Append-only ledger: every balance change has exactly one row here. */
+export const transactions = pgTable(
+  'transactions',
+  {
+    id: serial('id').primaryKey(),
+    userId: userId(),
+    amount: integer('amount').notNull(),
+    type: text('type').notNull(),
+    balanceAfter: integer('balance_after').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('transactions_user_idx').on(t.userId, t.id)],
+);
+
+export const openings = pgTable(
+  'openings',
+  {
+    id: serial('id').primaryKey(),
+    userId: userId(),
+    caseId: text('case_id').notNull(),
+    itemId: text('item_id').notNull(),
+    price: integer('price').notNull(),
+    value: integer('value').notNull(),
+    serverSeedHash: text('server_seed_hash').notNull(),
+    clientSeed: text('client_seed').notNull(),
+    nonce: integer('nonce').notNull(),
+    roll: doublePrecision('roll').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('openings_user_idx').on(t.userId, t.id)],
+);
+
+export const inventory = pgTable(
+  'inventory',
+  {
+    id: serial('id').primaryKey(),
+    userId: userId(),
+    itemId: text('item_id').notNull(),
+    value: integer('value').notNull(),
+    status: text('status', { enum: ['owned', 'sold'] }).notNull().default('owned'),
+    openingId: integer('opening_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('inventory_user_idx').on(t.userId, t.status)],
+);
+
+export const payments = pgTable('payments', {
+  id: serial('id').primaryKey(),
+  userId: userId(),
+  provider: text('provider', { enum: ['stars', 'crypto'] }).notNull(),
+  /** Stars to credit once paid. */
+  amount: integer('amount').notNull(),
+  status: text('status', { enum: ['pending', 'paid'] }).notNull().default('pending'),
+  /** Crypto Pay invoice id, or the Telegram charge id needed to refund a Stars payment. */
+  externalId: text('external_id'),
+  createdAt: createdAt(),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+});
+
+export const promoCodes = pgTable('promo_codes', {
+  code: text('code').primaryKey(),
+  amount: integer('amount').notNull(),
+  maxUses: integer('max_uses').notNull(),
+  uses: integer('uses').notNull().default(0),
+});
+
+export const promoRedemptions = pgTable(
+  'promo_redemptions',
+  {
+    code: text('code').notNull(),
+    userId: userId(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.userId] })],
+);
+
+/** Server seeds revealed after rotation, so past rolls can be verified. */
+export const seedHistory = pgTable('seed_history', {
+  id: serial('id').primaryKey(),
+  userId: userId(),
+  serverSeed: text('server_seed').notNull(),
+  serverSeedHash: text('server_seed_hash').notNull(),
+  clientSeed: text('client_seed').notNull(),
+  nonce: integer('nonce').notNull(),
+  createdAt: createdAt(),
+});
