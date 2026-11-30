@@ -6,8 +6,8 @@ import { animate, AnimatePresence, motion, useMotionValue } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../lib/api';
-import { clock, t, tr } from '../lib/i18n';
-import { patchMe, refreshWallet, useCases, useCountdown, useMe, useSell } from '../lib/queries';
+import { clock, t, time, tr } from '../lib/i18n';
+import { patchMe, refreshWallet, useCases, useCatalog, useCountdown, useMe, useSell } from '../lib/queries';
 import { haptic } from '../lib/telegram';
 import { notifyError, ui, useUI } from '../store';
 import { Sheet } from './Sheet';
@@ -29,6 +29,8 @@ function sample(drops: CaseDrop[]): Item {
   }
   return drops[drops.length - 1].item;
 }
+
+const percent = (chance: number) => (chance >= 1 ? chance.toFixed(1) : chance >= 0.01 ? chance.toFixed(2) : chance.toFixed(4));
 
 /** Filler cells follow the real odds; only the winner cell carries the outcome, which the server already decided. */
 const makeStrip = (drops: CaseDrop[], winner?: Item) =>
@@ -57,6 +59,7 @@ export function CaseSheet() {
 function CaseView({ info }: { info: CaseInfo }) {
   const qc = useQueryClient();
   const { data: me } = useMe();
+  const { data: catalog } = useCatalog();
   const sell = useSell();
   const [strip, setStrip] = useState(() => makeStrip(info.drops));
   const [phase, setPhase] = useState<'idle' | 'spinning' | 'result'>('idle');
@@ -89,7 +92,7 @@ function CaseView({ info }: { info: CaseInfo }) {
     setPhase('spinning');
     haptic.tap();
     try {
-      const opened = await api<OpenResult>(`/cases/${info.id}/open`, {});
+      const opened = await api<OpenResult>(`/cases/${info.id}/open`, { version: catalog?.version });
       patchMe(qc, { balance: opened.balance, freeCaseAt: opened.freeCaseAt });
       setStrip(makeStrip(info.drops, opened.item));
       x.set(offsetFor(START));
@@ -115,6 +118,8 @@ function CaseView({ info }: { info: CaseInfo }) {
     } catch (error) {
       setPhase('idle');
       if (error instanceof ApiError && error.code === 'insufficient_funds') ui().set({ topUpOpen: true });
+      // Prices moved while the sheet was open: load the new odds before the player tries again.
+      if (error instanceof ApiError && error.code === 'prices_changed') void qc.invalidateQueries({ queryKey: ['cases'] });
       notifyError(error);
     }
   }
@@ -200,13 +205,16 @@ function CaseView({ info }: { info: CaseInfo }) {
         </button>
       </div>
 
-      <h3 className="mb-3 mt-7 font-display text-[16px] font-bold">{t('case.contents')}</h3>
+      <h3 className="mt-7 font-display text-[16px] font-bold">{t('case.contents')}</h3>
+      <p className="mb-3 mt-1 text-[12px] text-muted">
+        {catalog && t('case.pricesAt', { time: time(catalog.pricesAt) })}
+      </p>
       <div className="grid grid-cols-3 gap-2.5">
         {info.drops.map(({ item, chance }) => (
           <div key={item.id} className="relative">
             <ItemTile item={item} className="w-full pt-7" />
             <span className="absolute left-2 top-2 rounded-md bg-black/45 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white/70">
-              {chance < 1 ? chance.toFixed(2) : chance.toFixed(1)}%
+              {percent(chance)}%
             </span>
           </div>
         ))}

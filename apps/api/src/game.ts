@@ -1,6 +1,6 @@
 import { FREE_CASE_COOLDOWN_MS, type OpenResult } from '@stellz/shared';
 import { eq } from 'drizzle-orm';
-import { caseById } from './catalog';
+import type { Catalog } from './catalog';
 import type { Db } from './db';
 import { AppError } from './errors';
 import { hashSeed, pick, roll } from './fairness';
@@ -14,9 +14,10 @@ export function freeCaseAt(user: Pick<UserRow, 'lastFreeAt'>, now = Date.now()):
   return at > now ? new Date(at).toISOString() : null;
 }
 
-export async function openCase(db: Db, userId: number, caseId: string): Promise<OpenResult> {
-  const def = caseById.get(caseId);
+export async function openCase(db: Db, catalog: Catalog, userId: number, caseId: string): Promise<OpenResult> {
+  const def = catalog.caseById.get(caseId);
   if (!def) throw new AppError(404, 'case_not_found');
+  if (!def.available) throw new AppError(503, 'case_unavailable');
 
   return db.transaction(async (tx) => {
     // The row lock serialises a user's openings so each one consumes its own nonce.
@@ -43,7 +44,15 @@ export async function openCase(db: Db, userId: number, caseId: string): Promise<
     };
     const [opening] = await tx
       .insert(openings)
-      .values({ userId, caseId, itemId: item.id, price: def.price, value: item.value, ...proof })
+      .values({
+        userId,
+        caseId,
+        itemId: item.id,
+        price: def.price,
+        value: item.value,
+        catalogVersion: catalog.version,
+        ...proof,
+      })
       .returning({ id: openings.id });
     const [owned] = await tx
       .insert(inventory)
@@ -57,6 +66,7 @@ export async function openCase(db: Db, userId: number, caseId: string): Promise<
       balance,
       freeCaseAt: freeCaseAt(def.free ? { lastFreeAt: now } : user),
       proof,
+      oddsVersion: catalog.version,
     };
   });
 }

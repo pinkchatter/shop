@@ -24,6 +24,7 @@ const en = {
   'case.availableIn': 'Available in {time}',
   'case.contents': 'What’s inside',
   'case.chance': 'Chance',
+  'case.pricesAt': 'Values follow the gift market · updated {time}',
   'result.title': 'You got',
   'result.sell': 'Sell for',
   'result.keep': 'Keep',
@@ -71,7 +72,7 @@ const en = {
   'profile.fairText': 'Check that every drop is honest',
   'profile.history': 'History',
   'profile.historyEmpty': 'No operations yet',
-  'profile.credits': 'Gift artwork © Telegram · images via @GiftChanges',
+  'profile.credits': 'Gift artwork © Telegram · images via @GiftChanges · prices from Sales Tracker and TG Gifts',
   'tx.topup_stars': 'Top-up · Telegram Stars',
   'tx.topup_crypto': 'Top-up · Crypto Bot',
   'tx.topup_dev': 'Demo top-up',
@@ -109,6 +110,8 @@ const en = {
   'error.payment_provider_error': 'The payment service did not respond, try again',
   'error.rate_limited': 'Too many requests, slow down a little',
   'error.item_not_found': 'This item is no longer in your inventory',
+  'error.prices_changed': 'Prices have just been updated. Check the case and try again',
+  'error.case_unavailable': 'This case is temporarily closed',
   'error.internal': 'Something went wrong, try again',
 };
 
@@ -134,6 +137,7 @@ const ru: Record<Key, string> = {
   'case.availableIn': 'Доступно через {time}',
   'case.contents': 'Содержимое кейса',
   'case.chance': 'Шанс',
+  'case.pricesAt': 'Цены следуют за рынком подарков · обновлено {time}',
   'result.title': 'Ваш приз',
   'result.sell': 'Продать за',
   'result.keep': 'Забрать',
@@ -181,7 +185,7 @@ const ru: Record<Key, string> = {
   'profile.fairText': 'Проверьте честность каждого дропа',
   'profile.history': 'История',
   'profile.historyEmpty': 'Операций пока нет',
-  'profile.credits': 'Изображения подарков © Telegram · источник @GiftChanges',
+  'profile.credits': 'Изображения подарков © Telegram · источник @GiftChanges · цены: Sales Tracker и TG Gifts',
   'tx.topup_stars': 'Пополнение · Telegram Stars',
   'tx.topup_crypto': 'Пополнение · Crypto Bot',
   'tx.topup_dev': 'Демо-пополнение',
@@ -219,6 +223,8 @@ const ru: Record<Key, string> = {
   'error.payment_provider_error': 'Платёжный сервис не ответил, попробуйте ещё раз',
   'error.rate_limited': 'Слишком много запросов, чуть медленнее',
   'error.item_not_found': 'Этого предмета уже нет в инвентаре',
+  'error.prices_changed': 'Цены только что обновились. Проверьте кейс и попробуйте снова',
+  'error.case_unavailable': 'Этот кейс временно закрыт',
   'error.internal': 'Что-то пошло не так, попробуйте ещё раз',
 };
 
@@ -229,6 +235,15 @@ export function t(key: Key, vars: Record<string, string | number> = {}): string 
 }
 
 export const tr = (text: Localized) => text[lang];
+
+const timeFormat = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+/** Day and time of an ISO timestamp in the user's time zone. */
+export const time = (iso: string) => timeFormat.format(new Date(iso));
 
 export const fmt = (n: number) => n.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US');
 

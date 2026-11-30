@@ -1,12 +1,13 @@
 import { createHmac } from 'node:crypto';
-import type { OpenResult } from '@stellz/shared';
+import type { CatalogInfo, OpenResult } from '@stellz/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
-import { caseById } from '../src/catalog';
+import { baselinePrices } from '../src/catalog';
 import { loadConfig } from '../src/config';
 import { createCryptoPay } from '../src/cryptopay';
 import { createDb, type Db } from '../src/db';
 import { hashSeed, pick, roll } from '../src/fairness';
+import { createMarket, type Market } from '../src/market';
 import { promoCodes } from '../src/schema';
 import { ensureUser } from '../src/users';
 
@@ -15,11 +16,14 @@ const cryptoPay = createCryptoPay(cryptoToken, { testnet: true, starsPerUsd: 65 
 const crypto = { ...cryptoPay, createInvoice: async (id: number) => ({ id: `inv-${id}`, url: 'https://t.me/send' }) };
 
 let db: Db;
+let market: Market;
 let app: Awaited<ReturnType<typeof buildApp>>;
 
 beforeAll(async () => {
   ({ db } = await createDb());
-  app = await buildApp({ db, config: loadConfig({}), crypto });
+  market = createMarket({ db, log: { info() {}, warn() {}, error() {} } });
+  await market.load();
+  app = await buildApp({ db, config: loadConfig({}), market, crypto });
   await db.insert(promoCodes).values({ code: 'HELLO', amount: 40, maxUses: 1 });
 });
 
@@ -76,9 +80,51 @@ describe('cases', () => {
     expect(hashSeed(serverSeed)).toBe(opened.proof.serverSeedHash);
     const r = roll(serverSeed, clientSeed, opened.proof.nonce);
     expect(r).toBe(opened.proof.roll);
-    expect(pick(caseById.get('daily')!.drops, r).item.id).toBe(opened.item.id);
+    expect(pick(market.catalog().caseById.get('daily')!.drops, r).item.id).toBe(opened.item.id);
     expect(rotated.current).toMatchObject({ clientSeed: 'my seed', nonce: 0 });
     expect(rotated.current.serverSeedHash).not.toBe(opened.proof.serverSeedHash);
+  });
+});
+
+describe('market prices', () => {
+  it('reprices cases when the market moves and refuses openings made against the old odds', async () => {
+    const { body: before } = await call<CatalogInfo>('GET', '/api/cases', 20);
+    const pepe = (catalog: CatalogInfo) =>
+      catalog.cases.find((c) => c.id === 'supernova')!.drops.find((d) => d.item.id === 'plush-pepe')!;
+
+    const floor = baselinePrices.floors.plushpepe * 2;
+    await market.apply({ ton: [], primary: { plushpepe: floor }, secondary: { plushpepe: floor } });
+
+    const { body: after } = await call<CatalogInfo>('GET', '/api/cases', 20);
+    expect(after.version).not.toBe(before.version);
+    expect(pepe(after).item.value).toBe(pepe(before).item.value * 2);
+    expect(pepe(after).chance).toBeLessThan(pepe(before).chance);
+
+    expect(await call('POST', '/api/cases/daily/open', 20, { version: before.version })).toEqual({
+      status: 409,
+      body: { error: 'prices_changed' },
+    });
+    const opened = await call<OpenResult>('POST', '/api/cases/daily/open', 20, { version: after.version });
+    expect(opened.status).toBe(200);
+    expect(opened.body.oddsVersion).toBe(after.version);
+  });
+
+  it('keeps the odds of every version so a past roll can still be checked', async () => {
+    const { body: opened } = await call<OpenResult>('POST', '/api/cases/daily/open', 21);
+    await market.apply({ ton: [], primary: { lolpop: 4 }, secondary: { lolpop: 4.2 } });
+    expect(market.catalog().version).not.toBe(opened.oddsVersion);
+
+    const { status, body: odds } = await call('GET', `/api/odds/${opened.oddsVersion}`, 21);
+    expect(status).toBe(200);
+    const daily = odds.cases.find((c: { id: string }) => c.id === 'daily');
+    expect(pick<{ itemId: string; weight: number }>(daily.drops, opened.proof.roll).itemId).toBe(opened.item.id);
+    expect((await call('GET', '/api/odds/unknown', 21)).status).toBe(404);
+  });
+
+  it('carries the last prices over a restart', async () => {
+    const restarted = createMarket({ db, log: { info() {}, warn() {}, error() {} } });
+    await restarted.load();
+    expect(restarted.catalog().version).toBe(market.catalog().version);
   });
 });
 
@@ -137,7 +183,7 @@ describe('crypto top-up', () => {
 describe('production mode', () => {
   it('accepts only signed Telegram init data', async () => {
     const token = '99:prod';
-    const prod = await buildApp({ db, config: loadConfig({ BOT_TOKEN: token, NODE_ENV: 'production' }) });
+    const prod = await buildApp({ db, market, config: loadConfig({ BOT_TOKEN: token, NODE_ENV: 'production' }) });
     const fields: Record<string, string> = {
       auth_date: String(Math.floor(Date.now() / 1000)),
       user: JSON.stringify({ id: 900, first_name: 'Real', username: 'real_user' }),

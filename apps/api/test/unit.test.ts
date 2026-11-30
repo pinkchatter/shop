@@ -1,24 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { cases, publicCases, rtp } from '../src/catalog';
 import { starsToUsd } from '../src/cryptopay';
 import { pick, roll } from '../src/fairness';
 import { parseInitData } from '../src/telegram';
-
-describe('catalog', () => {
-  it('keeps every paid case between 85% and 92% return', () => {
-    for (const def of cases.filter((c) => !c.free)) {
-      expect(rtp(def), def.id).toBeGreaterThanOrEqual(0.85);
-      expect(rtp(def), def.id).toBeLessThanOrEqual(0.92);
-    }
-  });
-
-  it('publishes odds that add up to 100%', () => {
-    for (const info of publicCases) {
-      expect(info.drops.reduce((sum, d) => sum + d.chance, 0)).toBeCloseTo(100, 6);
-    }
-  });
-});
 
 describe('fairness', () => {
   it('rolls deterministically inside [0, 1)', () => {

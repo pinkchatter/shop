@@ -16,6 +16,8 @@ export function loadConfig(env: Record<string, string | undefined>) {
     cryptoPayToken: env.CRYPTO_PAY_TOKEN ?? '',
     cryptoPayTestnet: env.CRYPTO_PAY_TESTNET === 'true',
     starsPerUsd: Number(env.STARS_PER_USD ?? 65),
+    /** How often gift prices are re-read from the market; 0 freezes them at the last known values. */
+    priceRefreshMinutes: Number(env.PRICE_REFRESH_MINUTES ?? 30),
     /** Without a bot token there is no way to verify Telegram users, so only local development may run that way. */
     devMode: !botToken && env.NODE_ENV !== 'production',
   };

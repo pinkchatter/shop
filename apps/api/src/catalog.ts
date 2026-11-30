@@ -1,65 +1,95 @@
+import { createHash } from 'node:crypto';
 import type { CaseInfo, Item, Localized, Rarity } from '@stellz/shared';
+import { balance, WEIGHT_TOTAL, type Budget } from './balance';
 
-/**
- * Market snapshot behind the prize values. Refresh these numbers and the floors below together,
- * then re-run the tests: they fail if a case's return leaves the 85–92% band.
- */
-const market = {
-  date: '2026-11-30',
+/** What Telegram pays a bot owner per Star, i.e. what a Star spent in the app is worth to it. */
+export const STAR_USD = 0.013;
+
+export interface Prices {
+  tonUsd: number;
+  /** Cheapest listing of each collectible gift in TON, by collection slug. */
+  floors: Record<string, number>;
+}
+
+/** Market snapshot of 30 November 2026, used until live prices have been read at least once. */
+export const baselinePrices: Prices = {
   tonUsd: 0.957,
-  /** What Telegram pays a bot owner per Star, i.e. what a Star spent in the app is worth to it. */
-  starUsd: 0.013,
+  floors: {
+    lolpop: 5.42,
+    snowglobe: 9.4,
+    crystalball: 16,
+    eternalrose: 32.6,
+    toybear: 42,
+    swisswatch: 72.9,
+    perfumebottle: 91.2,
+    astralshard: 152.9,
+    heroichelmet: 199,
+    preciouspeach: 300.5,
+    durovscap: 427.4,
+    heartlocket: 1550,
+    plushpepe: 6760,
+  },
 };
 
-const starsFromTon = (ton: number) => Math.round((ton * market.tonUsd) / market.starUsd);
+interface ItemSpec {
+  id: string;
+  name: Localized;
+  image: string;
+  /** Fixed value in Stars. */
+  stars?: number;
+  /** Collection slug of a collectible gift, whose value follows the market instead. */
+  slug?: string;
+}
 
-const item = (id: string, en: string, ru: string, value: number, rarity: Rarity, image = `/gifts/${id}.webp`): Item => ({
+const fixed = (id: string, en: string, ru: string, stars: number, image = `/gifts/${id}.webp`): ItemSpec => ({
   id,
   name: { en, ru },
   image,
-  value,
-  rarity,
+  stars,
 });
 
-const stars = (amount: number, ru: string): Item =>
-  item(`stars-${amount}`, `${amount} Stars`, ru, amount, 'common', '/art/star.webp');
+const collectible = (id: string, name: string): ItemSpec => ({
+  id,
+  name: { en: name, ru: name },
+  image: `/gifts/${id}.webp`,
+  slug: id.replaceAll('-', ''),
+});
 
-/** Collectible gift, valued at its cheapest listing across marketplaces (in TON). */
-const collectible = (id: string, name: string, floorTon: number, rarity: Rarity): Item =>
-  item(id, name, name, starsFromTon(floorTon), rarity);
-
-export const items: Item[] = [
-  stars(3, '3 звезды'),
-  stars(5, '5 звёзд'),
-  stars(10, '10 звёзд'),
+const itemSpecs: ItemSpec[] = [
+  fixed('stars-3', '3 Stars', '3 звезды', 3, '/art/star.webp'),
+  fixed('stars-5', '5 Stars', '5 звёзд', 5, '/art/star.webp'),
+  fixed('stars-10', '10 Stars', '10 звёзд', 10, '/art/star.webp'),
 
   // Regular gifts: the fixed price Telegram sells them for.
-  item('love-heart', 'Love Heart', 'Сердце', 15, 'common'),
-  item('teddy-bear', 'Teddy Bear', 'Мишка', 15, 'common'),
-  item('gift-box', 'Gift Box', 'Подарок', 25, 'common'),
-  item('red-rose', 'Red Rose', 'Роза', 25, 'common'),
-  item('birthday-cake', 'Birthday Cake', 'Торт', 50, 'rare'),
-  item('bouquet', 'Bouquet', 'Букет', 50, 'rare'),
-  item('rocket', 'Rocket', 'Ракета', 50, 'rare'),
-  item('champagne', 'Champagne', 'Шампанское', 50, 'rare'),
-  item('trophy', 'Trophy', 'Кубок', 100, 'rare'),
-  item('diamond-ring', 'Diamond Ring', 'Кольцо', 100, 'rare'),
-  item('gem', 'Gem', 'Алмаз', 100, 'rare'),
+  fixed('love-heart', 'Love Heart', 'Сердце', 15),
+  fixed('teddy-bear', 'Teddy Bear', 'Мишка', 15),
+  fixed('gift-box', 'Gift Box', 'Подарок', 25),
+  fixed('red-rose', 'Red Rose', 'Роза', 25),
+  fixed('birthday-cake', 'Birthday Cake', 'Торт', 50),
+  fixed('bouquet', 'Bouquet', 'Букет', 50),
+  fixed('rocket', 'Rocket', 'Ракета', 50),
+  fixed('champagne', 'Champagne', 'Шампанское', 50),
+  fixed('trophy', 'Trophy', 'Кубок', 100),
+  fixed('diamond-ring', 'Diamond Ring', 'Кольцо', 100),
+  fixed('gem', 'Gem', 'Алмаз', 100),
 
-  collectible('lol-pop', 'Lol Pop', 5.42, 'epic'),
-  collectible('snow-globe', 'Snow Globe', 9.4, 'epic'),
-  collectible('crystal-ball', 'Crystal Ball', 16, 'epic'),
-  collectible('eternal-rose', 'Eternal Rose', 32.6, 'epic'),
-  collectible('toy-bear', 'Toy Bear', 42, 'epic'),
-  collectible('swiss-watch', 'Swiss Watch', 72.9, 'legendary'),
-  collectible('perfume-bottle', 'Perfume Bottle', 91.2, 'legendary'),
-  collectible('astral-shard', 'Astral Shard', 152.9, 'legendary'),
-  collectible('heroic-helmet', 'Heroic Helmet', 199, 'legendary'),
-  collectible('precious-peach', 'Precious Peach', 300.5, 'mythic'),
-  collectible('durovs-cap', 'Durov’s Cap', 427.4, 'mythic'),
-  collectible('heart-locket', 'Heart Locket', 1550, 'mythic'),
-  collectible('plush-pepe', 'Plush Pepe', 6760, 'mythic'),
+  collectible('lol-pop', 'Lol Pop'),
+  collectible('snow-globe', 'Snow Globe'),
+  collectible('crystal-ball', 'Crystal Ball'),
+  collectible('eternal-rose', 'Eternal Rose'),
+  collectible('toy-bear', 'Toy Bear'),
+  collectible('swiss-watch', 'Swiss Watch'),
+  collectible('perfume-bottle', 'Perfume Bottle'),
+  collectible('astral-shard', 'Astral Shard'),
+  collectible('heroic-helmet', 'Heroic Helmet'),
+  collectible('precious-peach', 'Precious Peach'),
+  collectible('durovs-cap', 'Durov’s Cap'),
+  collectible('heart-locket', 'Heart Locket'),
+  collectible('plush-pepe', 'Plush Pepe'),
 ];
+
+/** Collections whose prices have to be read from the market. */
+export const trackedSlugs = itemSpecs.flatMap((spec) => (spec.slug ? [spec.slug] : []));
 
 /** Ids from earlier prize sets, kept so rows already stored still resolve. */
 const legacyItemIds: Record<string, string> = {
@@ -70,8 +100,46 @@ const legacyItemIds: Record<string, string> = {
   'money-bag': 'swiss-watch', 'gold-bar': 'swiss-watch', alien: 'astral-shard', moon: 'astral-shard', star: 'precious-peach',
 };
 
-export const itemById = new Map(items.map((i) => [i.id, i]));
-for (const [legacy, id] of Object.entries(legacyItemIds)) itemById.set(legacy, itemById.get(id)!);
+const rarityOf = (value: number): Rarity =>
+  value < 40 ? 'common' : value < 250 ? 'rare' : value < 4000 ? 'epic' : value < 18_000 ? 'legendary' : 'mythic';
+
+interface CaseSpec extends Budget {
+  id: string;
+  name: Localized;
+  accent: string;
+  price: number;
+}
+
+/**
+ * A paid case returns 88% of its price on average and never less than 85% or more than 92%.
+ * It holds prizes worth 0.12× to 30× its price, so a gift that outgrows a case leaves it and
+ * stays only in the dearer ones. The top case has no upper limit.
+ */
+const paid = (id: string, en: string, ru: string, accent: string, price: number, top = false): CaseSpec => ({
+  id,
+  name: { en, ru },
+  accent,
+  price,
+  payout: { min: price * 0.85, target: price * 0.88, max: price * 0.92 },
+  range: { min: price * 0.12, max: top ? Infinity : price * 30 },
+});
+
+const caseSpecs: CaseSpec[] = [
+  {
+    id: 'daily',
+    name: { en: 'Daily Drop', ru: 'Подарок дня' },
+    accent: '#34D399',
+    price: 0,
+    // What one free opening costs the house, in Stars. It does not follow the market.
+    payout: { min: 6, target: 7, max: 8 },
+    range: { min: 2, max: 450 },
+  },
+  paid('stardust', 'Stardust', 'Звёздная пыль', '#38BDF8', 25),
+  paid('comet', 'Comet', 'Комета', '#FB923C', 100),
+  paid('starship', 'Starship', 'Звездолёт', '#A78BFA', 250),
+  paid('vault', 'Star Vault', 'Звёздный сейф', '#F472B6', 750),
+  paid('supernova', 'Supernova', 'Сверхновая', '#FBBF24', 2500, true),
+];
 
 export interface CaseDef {
   id: string;
@@ -80,76 +148,84 @@ export interface CaseDef {
   accent: string;
   price: number;
   free: boolean;
+  payout: Budget['payout'];
+  /** False when no prize mix fits the payout limits; the case cannot be opened then. */
+  available: boolean;
+  /** Cheapest prize first. Weights add up to WEIGHT_TOTAL. */
   drops: { item: Item; weight: number }[];
 }
 
-/** Weights are out of 10 000 per case; paid cases return 85–92% of their price on average (checked by tests). */
-const defineCase = (
-  id: string,
-  en: string,
-  ru: string,
-  accent: string,
-  price: number,
-  weights: Record<string, number>,
-): CaseDef => ({
-  id,
-  name: { en, ru },
-  image: `/art/case-${id}.webp`,
-  accent,
-  price,
-  free: price === 0,
-  drops: Object.entries(weights).map(([itemId, weight]) => {
-    const found = itemById.get(itemId);
-    if (!found) throw new Error(`Unknown item ${itemId} in case ${id}`);
-    return { item: found, weight };
-  }),
-});
-
-export const cases: CaseDef[] = [
-  defineCase('daily', 'Daily Drop', 'Подарок дня', '#34D399', 0, {
-    'stars-3': 4000, 'stars-5': 3000, 'stars-10': 1500, 'love-heart': 700, 'teddy-bear': 500,
-    'gift-box': 150, 'red-rose': 100, 'birthday-cake': 40, trophy: 9, 'lol-pop': 1,
-  }),
-  defineCase('stardust', 'Stardust', 'Звёздная пыль', '#38BDF8', 25, {
-    'stars-5': 880, 'stars-10': 1700, 'love-heart': 2200, 'teddy-bear': 2000, 'gift-box': 1200, 'red-rose': 1000,
-    'birthday-cake': 550, rocket: 250, trophy: 100, gem: 60, 'lol-pop': 50, 'snow-globe': 10,
-  }),
-  defineCase('comet', 'Comet', 'Комета', '#FB923C', 100, {
-    'gift-box': 1300, 'red-rose': 1300, 'birthday-cake': 1700, bouquet: 1500, champagne: 1300, trophy: 900,
-    'diamond-ring': 700, gem: 600, 'lol-pop': 530, 'snow-globe': 110, 'crystal-ball': 45, 'eternal-rose': 12, 'toy-bear': 3,
-  }),
-  defineCase('starship', 'Starship', 'Звездолёт', '#A78BFA', 250, {
-    'birthday-cake': 1200, rocket: 1300, champagne: 1200, trophy: 1500, 'diamond-ring': 1300, gem: 1200,
-    'lol-pop': 1300, 'snow-globe': 600, 'crystal-ball': 280, 'eternal-rose': 80, 'toy-bear': 30, 'swiss-watch': 8,
-    'perfume-bottle': 2,
-  }),
-  defineCase('vault', 'Star Vault', 'Звёздный сейф', '#F472B6', 750, {
-    trophy: 1200, 'diamond-ring': 1100, gem: 1050, 'lol-pop': 2870, 'snow-globe': 1700, 'crystal-ball': 1250,
-    'eternal-rose': 520, 'toy-bear': 220, 'swiss-watch': 60, 'perfume-bottle': 20, 'astral-shard': 7,
-    'heroic-helmet': 2, 'precious-peach': 1,
-  }),
-  defineCase('supernova', 'Supernova', 'Сверхновая', '#FBBF24', 2500, {
-    'lol-pop': 1030, 'snow-globe': 1840, 'crystal-ball': 2500, 'eternal-rose': 2100, 'toy-bear': 1450,
-    'swiss-watch': 580, 'perfume-bottle': 300, 'astral-shard': 130, 'heroic-helmet': 50, 'precious-peach': 12,
-    'durovs-cap': 6, 'heart-locket': 1, 'plush-pepe': 1,
-  }),
-];
-
-export const caseById = new Map(cases.map((c) => [c.id, c]));
-
-/** Average return to player as a share of the case price. */
-export function rtp(def: CaseDef): number {
-  const total = def.drops.reduce((sum, d) => sum + d.weight, 0);
-  const expected = def.drops.reduce((sum, d) => sum + d.item.value * d.weight, 0) / total;
-  return expected / def.price;
+/** The odds of one catalog version as they are stored, enough to re-check a past opening. */
+export interface StoredCase {
+  id: string;
+  price: number;
+  drops: { itemId: string; value: number; weight: number }[];
 }
 
-export const publicCases: CaseInfo[] = cases.map(({ drops, ...rest }) => {
-  const total = drops.reduce((sum, d) => sum + d.weight, 0);
+export interface Catalog {
+  /** Identifies this exact set of prize values and odds. */
+  version: string;
+  items: Item[];
+  itemById: Map<string, Item>;
+  cases: CaseDef[];
+  caseById: Map<string, CaseDef>;
+  publicCases: CaseInfo[];
+  stored: StoredCase[];
+}
+
+/** Stars a case pays out per opening on average. */
+export const expectedValue = (def: Pick<CaseDef, 'drops'>) =>
+  def.drops.reduce((sum, d) => sum + d.item.value * d.weight, 0) / WEIGHT_TOTAL;
+
+/** Prices every prize and rebalances every case for the given market. */
+export function buildCatalog(prices: Prices): Catalog {
+  const items = itemSpecs.map((spec): Item => {
+    const value = spec.slug
+      ? Math.round((prices.floors[spec.slug] * prices.tonUsd) / STAR_USD)
+      : (spec.stars as number);
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error(`No usable price for ${spec.id}`);
+    return { id: spec.id, name: spec.name, image: spec.image, value, rarity: rarityOf(value) };
+  });
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  for (const [legacy, id] of Object.entries(legacyItemIds)) itemById.set(legacy, itemById.get(id)!);
+
+  const values = items.map((i) => i.value);
+  const cases = caseSpecs.map((spec): CaseDef => {
+    const weights = balance(values, spec);
+    const drops = items
+      .flatMap((item, i) => (weights?.[i] ? [{ item, weight: weights[i] }] : []))
+      .sort((a, b) => a.item.value - b.item.value);
+    return {
+      id: spec.id,
+      name: spec.name,
+      image: `/art/case-${spec.id}.webp`,
+      accent: spec.accent,
+      price: spec.price,
+      free: spec.price === 0,
+      payout: spec.payout,
+      available: drops.length > 0,
+      drops,
+    };
+  });
+
+  const stored = cases.map((c): StoredCase => ({
+    id: c.id,
+    price: c.price,
+    drops: c.drops.map((d) => ({ itemId: d.item.id, value: d.item.value, weight: d.weight })),
+  }));
+
   return {
-    ...rest,
-    drops: drops
-      .map((d) => ({ item: d.item, chance: (d.weight / total) * 100 }))
-      .sort((a, b) => b.item.value - a.item.value),
+    version: createHash('sha256').update(JSON.stringify(stored)).digest('hex').slice(0, 12),
+    items,
+    itemById,
+    cases,
+    caseById: new Map(cases.map((c) => [c.id, c])),
+    publicCases: cases
+      .filter((c) => c.available)
+      .map(({ drops, payout, available, ...rest }) => ({
+        ...rest,
+        drops: drops.map((d) => ({ item: d.item, chance: (d.weight / WEIGHT_TOTAL) * 100 })).reverse(),
+      })),
+    stored,
   };
-});
+}

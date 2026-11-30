@@ -1,4 +1,4 @@
-import type { CaseInfo, Fairness, FeedEntry, HistoryEntry, InventoryEntry, Me } from '@stellz/shared';
+import type { CatalogInfo, Fairness, FeedEntry, HistoryEntry, InventoryEntry, Me } from '@stellz/shared';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api';
@@ -12,8 +12,14 @@ export const useMe = () =>
     retry: (count, error) => !(error instanceof ApiError && error.status === 401) && count < 2,
   });
 
-export const useCases = () =>
-  useQuery({ queryKey: ['cases'], queryFn: () => api<CaseInfo[]>('/cases'), staleTime: Infinity });
+/** Prize values and odds follow the market, so they are re-read every minute. */
+export const useCatalog = () =>
+  useQuery({ queryKey: ['cases'], queryFn: () => api<CatalogInfo>('/cases'), refetchInterval: 60_000 });
+
+export const useCases = () => {
+  const { data } = useCatalog();
+  return { data: data?.cases };
+};
 
 export const useInventory = () => useQuery({ queryKey: ['inventory'], queryFn: () => api<InventoryEntry[]>('/inventory') });
 

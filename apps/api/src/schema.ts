@@ -3,12 +3,14 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   serial,
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
+import type { Prices, StoredCase } from './catalog';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const userId = () => bigint('user_id', { mode: 'number' }).notNull();
@@ -55,6 +57,8 @@ export const openings = pgTable(
     itemId: text('item_id').notNull(),
     price: integer('price').notNull(),
     value: integer('value').notNull(),
+    /** The odds in force when the case was opened; null for openings made before odds were versioned. */
+    catalogVersion: text('catalog_version'),
     serverSeedHash: text('server_seed_hash').notNull(),
     clientSeed: text('client_seed').notNull(),
     nonce: integer('nonce').notNull(),
@@ -62,6 +66,19 @@ export const openings = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('openings_user_idx').on(t.userId, t.id)],
+);
+
+/** Every set of prices and odds that has been live, newest last. */
+export const catalogVersions = pgTable(
+  'catalog_versions',
+  {
+    id: serial('id').primaryKey(),
+    version: text('version').notNull(),
+    prices: jsonb('prices').$type<Prices>().notNull(),
+    cases: jsonb('cases').$type<StoredCase[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('catalog_versions_version_idx').on(t.version)],
 );
 
 export const inventory = pgTable(

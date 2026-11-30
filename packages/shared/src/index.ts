@@ -27,6 +27,14 @@ export interface CaseInfo {
   drops: CaseDrop[];
 }
 
+export interface CatalogInfo {
+  /** Identifies this exact set of prize values and odds; sent back when opening a case. */
+  version: string;
+  /** ISO time the market prices were last read. */
+  pricesAt: string;
+  cases: CaseInfo[];
+}
+
 export interface Me {
   id: number;
   name: string;
@@ -55,6 +63,8 @@ export interface OpenResult {
   balance: number;
   freeCaseAt: string | null;
   proof: FairnessProof;
+  /** Version of the odds the drop was drawn from; they can be fetched from /api/odds/:version. */
+  oddsVersion: string;
 }
 
 export interface InventoryEntry {

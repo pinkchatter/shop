@@ -42,12 +42,34 @@ Set `DATABASE_URL` to use Postgres; otherwise data lives in an embedded database
 
 ## Prizes and prices
 
-Prizes are real Telegram gifts, valued in Stars. The numbers in `apps/api/src/catalog.ts` are a snapshot taken on 30 November 2026 and do not update themselves.
+Prizes are real Telegram gifts, valued in Stars. Prize values and case odds follow the gift market on their own; nothing has to be edited by hand.
 
-- **Regular gifts** (Love Heart … Gem) use the fixed price Telegram sells them for: 15, 25, 50 or 100 Stars.
-- **Collectible gifts** (Lol Pop … Plush Pepe) use the cheapest listing across marketplaces in TON, as reported by [Sales Tracker](https://salestracker.tg/gifts) and cross-checked against Fragment floors on [TG Gifts](https://tggifts.com/floors). TON is converted to Stars at 1 TON = $0.957 and 1 Star = $0.013, the rate Telegram pays a bot owner per Star.
+- **Regular gifts** (Love Heart … Gem) keep the fixed price Telegram sells them for: 15, 25, 50 or 100 Stars.
+- **Collectible gifts** (Lol Pop … Plush Pepe) are valued at their cheapest listing in TON, converted to Stars at the live TON rate and $0.013 per Star, which is what Telegram pays a bot owner.
 
-To refresh, edit the `market` rates and the TON floors in the catalog, then run `pnpm -r test`: it fails if any paid case's average return leaves the 85–92% band, which means the odds need retuning.
+Every `PRICE_REFRESH_MINUTES` (30 by default) the server reads:
+
+| Data | Source |
+|---|---|
+| Cross-market floors | [Sales Tracker](https://salestracker.tg/gifts) (an HTML page, it has no public API) |
+| Fragment floors, to confirm them | [TG Gifts daily file](https://tggifts.com/data/floors-daily.json), CC BY 4.0 |
+| TON rate | tonapi.io and CoinGecko |
+
+**How a price is accepted** (`apps/api/src/market.ts`). A price both sources agree on is taken as is. A price only one source reports, or the two disagree on, moves at most 25% per refresh, so one broken or manipulated listing cannot reprice a gift in one go. Moves under 1% are ignored. If every source is down, the last known prices stay in force and a warning is logged; they survive a restart because every version is stored in the `catalog_versions` table.
+
+**How cases follow** (`apps/api/src/balance.ts`, `apps/api/src/catalog.ts`). After every price change each case is rebuilt:
+
+- A paid case holds prizes worth 0.12× to 30× its price, so a gift that gets too expensive for a case leaves it and stays only in the dearer ones. The top case has no upper limit.
+- The odds are solved so the case returns 88% of its price on average. If no mix lands between 85% and 92%, the case closes instead of running at the wrong odds.
+- The free daily case pays out 7 Stars on average whatever the market does.
+
+Three more rules protect the balance:
+
+- A won prize keeps the value it had when it was won. Selling it later credits that value, not the current market price.
+- The mini-app sends the version of the odds it is showing; if they changed in the meantime the opening is refused and the new odds are shown first.
+- Every opening records the version of the odds it used, and `GET /api/odds/:version` returns them, so old rolls stay verifiable.
+
+`pnpm -r test` replays 400 random markets (each gift up to 20× cheaper or dearer, TON up to 5× either way) and fails if any case leaves its payout limits.
 
 ## Artwork
 

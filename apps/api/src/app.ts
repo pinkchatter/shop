@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import {
   TOPUP_MAX,
   TOPUP_MIN,
+  type CatalogInfo,
   type Fairness,
   type FeedEntry,
   type HistoryEntry,
@@ -17,14 +18,14 @@ import { and, count, desc, eq, lt, sql } from 'drizzle-orm';
 import Fastify, { type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { StarsGateway } from './bot';
-import { itemById, publicCases } from './catalog';
 import type { Config } from './config';
 import type { CryptoGateway } from './cryptopay';
 import type { Db } from './db';
 import { AppError } from './errors';
 import { hashSeed, newSeed } from './fairness';
 import { freeCaseAt, openCase } from './game';
-import { inventory, openings, payments, promoCodes, promoRedemptions, seedHistory, transactions, users } from './schema';
+import type { Market } from './market';
+import { catalogVersions, inventory, openings, payments, promoCodes, promoRedemptions, seedHistory, transactions, users } from './schema';
 import { parseInitData } from './telegram';
 import { ensureUser, type UserRow } from './users';
 import { applyTx, creditPayment } from './wallet';
@@ -39,6 +40,7 @@ declare module 'fastify' {
 export interface Deps {
   db: Db;
   config: Config;
+  market: Market;
   stars?: StarsGateway;
   crypto?: CryptoGateway;
   /** Built mini-app to serve next to the API, if present. */
@@ -48,9 +50,10 @@ export interface Deps {
 const topupBody = z.object({ amount: z.number().int().min(TOPUP_MIN).max(TOPUP_MAX) });
 const promoBody = z.object({ code: z.string().trim().min(1).max(32) });
 const rotateBody = z.object({ clientSeed: z.string().trim().min(1).max(64).optional() });
+const openBody = z.object({ version: z.string().max(32).optional() });
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 
-export async function buildApp({ db, config, stars, crypto, webDist }: Deps) {
+export async function buildApp({ db, config, market, stars, crypto, webDist }: Deps) {
   const app = Fastify({ logger: process.env.NODE_ENV !== 'test', trustProxy: true });
 
   // The Crypto Pay webhook signature covers the exact bytes received, so keep them.
@@ -117,8 +120,26 @@ export async function buildApp({ db, config, stars, crypto, webDist }: Deps) {
       });
 
       api.get('/me', (req) => toMe(req.user));
-      api.get('/cases', () => publicCases);
-      api.post('/cases/:id/open', (req) => openCase(db, req.user.id, (req.params as { id: string }).id));
+      api.get('/cases', (): CatalogInfo => {
+        const catalog = market.catalog();
+        return { version: catalog.version, pricesAt: market.pricesAt().toISOString(), cases: catalog.publicCases };
+      });
+
+      api.post('/cases/:id/open', (req) => {
+        const { version } = openBody.parse(req.body ?? {});
+        const catalog = market.catalog();
+        // The player agreed to the odds on screen; if they changed since, show the new ones first.
+        if (version && version !== catalog.version) throw new AppError(409, 'prices_changed');
+        return openCase(db, catalog, req.user.id, (req.params as { id: string }).id);
+      });
+
+      /** The odds a past opening was drawn from, for anyone re-checking a roll. */
+      api.get('/odds/:version', async (req) => {
+        const { version } = req.params as { version: string };
+        const [row] = await db.select().from(catalogVersions).where(eq(catalogVersions.version, version)).limit(1);
+        if (!row) throw new AppError(404, 'not_found');
+        return { version: row.version, createdAt: row.createdAt.toISOString(), cases: row.cases };
+      });
 
       api.get('/inventory', async (req): Promise<InventoryEntry[]> => {
         const rows = await db
@@ -128,7 +149,7 @@ export async function buildApp({ db, config, stars, crypto, webDist }: Deps) {
           .orderBy(desc(inventory.id))
           .limit(200);
         return rows.flatMap((row) => {
-          const item = itemById.get(row.itemId);
+          const item = market.catalog().itemById.get(row.itemId);
           return item ? [{ id: row.id, item: { ...item, value: row.value }, createdAt: row.createdAt.toISOString() }] : [];
         });
       });
@@ -167,14 +188,16 @@ export async function buildApp({ db, config, stars, crypto, webDist }: Deps) {
             photoUrl: users.photoUrl,
             caseId: openings.caseId,
             itemId: openings.itemId,
+            value: openings.value,
           })
           .from(openings)
           .innerJoin(users, eq(users.id, openings.userId))
           .orderBy(desc(openings.id))
           .limit(24);
-        return rows.flatMap(({ itemId, ...row }) => {
-          const item = itemById.get(itemId);
-          return item ? [{ ...row, item }] : [];
+        return rows.flatMap(({ itemId, value, ...row }) => {
+          const item = market.catalog().itemById.get(itemId);
+          // Show what the drop was worth when it was won, not what the gift costs now.
+          return item ? [{ ...row, item: { ...item, value } }] : [];
         });
       });
 
