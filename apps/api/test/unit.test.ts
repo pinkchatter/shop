@@ -1,8 +1,23 @@
 import { createHmac } from 'node:crypto';
-import { UPGRADE_MIN_CHANCE, UPGRADE_RETURN, upgradeChance } from '@stellz/shared';
+import {
+  MINES_CELLS,
+  MINES_MAX,
+  MINES_MAX_BET,
+  MINES_MAX_WIN,
+  MINES_MIN,
+  MINES_MIN_BET,
+  MINES_RETURN,
+  minesCanOpen,
+  minesMultiplier,
+  minesPayout,
+  UPGRADE_MIN_CHANCE,
+  UPGRADE_RETURN,
+  upgradeChance,
+} from '@stellz/shared';
 import { describe, expect, it } from 'vitest';
 import { starsToUsd } from '../src/cryptopay';
 import { pick, roll } from '../src/fairness';
+import { minePositions } from '../src/mines';
 import { parseInitData } from '../src/telegram';
 
 describe('fairness', () => {
@@ -78,5 +93,53 @@ describe('upgrade chance', () => {
     expect(upgradeChance(3, 497_640)).toBeNull();
     expect(upgradeChance(1, 900)).toBe(UPGRADE_MIN_CHANCE);
     expect(upgradeChance(99, 100)).toBeLessThan(1);
+  });
+});
+
+describe('mines', () => {
+  it('pays the fair odds less the house margin at every step', () => {
+    for (let mines = MINES_MIN; mines <= MINES_MAX; mines++) {
+      let survive = 1;
+      for (let safe = 1; safe <= MINES_CELLS - mines; safe++) {
+        // Chance that the next cell is safe too.
+        survive *= (MINES_CELLS - mines - safe + 1) / (MINES_CELLS - safe + 1);
+        expect(survive * minesMultiplier(mines, safe), `${mines} mines, ${safe} safe`).toBeCloseTo(MINES_RETURN, 9);
+      }
+      // The first safe cell already pays more than the bet, and any game can open at least one cell.
+      expect(minesMultiplier(mines, 1), `${mines} mines`).toBeGreaterThan(1);
+      expect(minesCanOpen(MINES_MAX_BET, mines, 0), `${mines} mines`).toBe(true);
+    }
+    expect(MINES_RETURN).toBeLessThan(1);
+  });
+
+  it('never pays more than the maximum win', () => {
+    for (let mines = MINES_MIN; mines <= MINES_MAX; mines++) {
+      for (const bet of [MINES_MIN_BET, 137, MINES_MAX_BET]) {
+        let safe = 0;
+        while (minesCanOpen(bet, mines, safe)) safe++;
+        expect(minesPayout(bet, mines, safe), `bet ${bet}, ${mines} mines`).toBeLessThanOrEqual(MINES_MAX_WIN);
+      }
+    }
+    expect(minesPayout(100, 5, 0)).toBe(0);
+  });
+
+  it('places the mines deterministically and without bias', () => {
+    const first = minePositions('server', 'client', 1, 5);
+    expect(first).toEqual(minePositions('server', 'client', 1, 5));
+    expect(first).not.toEqual(minePositions('server', 'client', 2, 5));
+    expect(first).not.toEqual(minePositions('other', 'client', 1, 5));
+
+    const hits = new Array<number>(MINES_CELLS).fill(0);
+    for (let nonce = 0; nonce < 4000; nonce++) {
+      const at = minePositions('server', 'client', nonce, 5);
+      expect(new Set(at).size).toBe(5);
+      for (const cell of at) hits[cell]++;
+    }
+    expect(hits.reduce((sum, n) => sum + n, 0)).toBe(4000 * 5);
+    // Every cell should hold a mine in one game out of five: 800, give or take 15%.
+    for (const n of hits) {
+      expect(n).toBeGreaterThan(680);
+      expect(n).toBeLessThan(920);
+    }
   });
 });

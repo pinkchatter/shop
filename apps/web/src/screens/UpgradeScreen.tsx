@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import { Check, Plus, ShieldCheck } from 'lucide-react';
 import { animate, motion, useMotionValue, type MotionValue } from 'motion/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Amount, ItemTile, rarityColor, SectionTitle } from '../components/ui';
+import { Amount, ItemTile, rarityColor } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { percent, t, tr } from '../lib/i18n';
 import { refreshWallet, useCatalog, useInventory } from '../lib/queries';
@@ -186,20 +186,16 @@ export function UpgradeScreen() {
 
   return (
     <div className="px-4">
-      <SectionTitle
-        aside={
-          <button
-            onClick={() => ui().set({ fairnessOpen: true })}
-            className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium text-mint"
-          >
-            <ShieldCheck size={14} />
-            {t('profile.fair')}
-          </button>
-        }
-      >
-        {t('up.title')}
-      </SectionTitle>
-      <p className="-mt-1.5 mb-3 text-[13px] leading-snug text-muted">{t('up.text')}</p>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-[13px] leading-snug text-muted">{t('up.text')}</p>
+        <button
+          onClick={() => ui().set({ fairnessOpen: true })}
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2 text-[12px] font-medium text-mint"
+        >
+          <ShieldCheck size={14} />
+          {t('profile.fair')}
+        </button>
+      </div>
 
       <section className="card p-4">
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5">

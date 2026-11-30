@@ -1,6 +1,13 @@
 import { createHmac } from 'node:crypto';
-import type { CatalogInfo, InventoryEntry, OpenResult, UpgradeResult } from '@stellz/shared';
-import { eq } from 'drizzle-orm';
+import {
+  MINES_CELLS,
+  type CatalogInfo,
+  type InventoryEntry,
+  type MinesMove,
+  type OpenResult,
+  type UpgradeResult,
+} from '@stellz/shared';
+import { desc, eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { baselinePrices } from '../src/catalog';
@@ -9,7 +16,8 @@ import { createCryptoPay } from '../src/cryptopay';
 import { createDb, type Db } from '../src/db';
 import { hashSeed, pick, roll } from '../src/fairness';
 import { createMarket, type Market } from '../src/market';
-import { inventory, promoCodes, users } from '../src/schema';
+import { minePositions } from '../src/mines';
+import { inventory, minesGames, promoCodes, users } from '../src/schema';
 import { ensureUser } from '../src/users';
 
 const cryptoToken = '1:crypto-test';
@@ -193,6 +201,93 @@ describe('upgrade', () => {
 
     expect((await owned(33)).map((entry) => entry.id).sort()).toEqual([id, cheap].sort());
     expect((await call('GET', '/api/fairness', 33)).body.nonce).toBe(0);
+  });
+});
+
+describe('mines', () => {
+  const fund = (userId: number) => call('POST', '/api/topup/dev', userId, { amount: 1000 });
+  const start = (userId: number, bet: number, mines: number) =>
+    call<MinesMove>('POST', '/api/mines/start', userId, { bet, mines });
+  const open = (userId: number, cell: number) => call<MinesMove>('POST', '/api/mines/open', userId, { cell });
+  const cashOut = (userId: number) => call<MinesMove>('POST', '/api/mines/cashout', userId, {});
+  const current = async (userId: number) => (await call('GET', '/api/mines', userId)).body.game;
+  /** Where the server put the mines; a player is never told this while the game runs. */
+  async function layout(userId: number) {
+    const [row] = await db.select().from(minesGames).where(eq(minesGames.userId, userId)).orderBy(desc(minesGames.id)).limit(1);
+    const safe = Array.from({ length: MINES_CELLS }, (_, cell) => cell).filter((cell) => !row.minesAt.includes(cell));
+    return { mines: row.minesAt, safe };
+  }
+
+  it('takes the bet, hides the mines and pays the multiplier on cash-out', async () => {
+    await fund(40);
+    const started = await start(40, 100, 5);
+    expect(started).toMatchObject({
+      status: 200,
+      body: { balance: 900, game: { status: 'active', minesAt: null, revealed: [], payout: 0 } },
+    });
+    expect(await start(40, 100, 5)).toEqual({ status: 409, body: { error: 'game_in_progress' } });
+    expect(await cashOut(40)).toEqual({ status: 400, body: { error: 'nothing_to_cash_out' } });
+
+    const { safe, mines } = await layout(40);
+    await open(40, safe[0]);
+    const { body: second } = await open(40, safe[1]);
+    // Two safe cells with 5 mines: 25/20 × 24/19 × 0.9 = ×1.42.
+    expect(second).toMatchObject({ balance: 900, game: { status: 'active', revealed: [safe[0], safe[1]], minesAt: null, payout: 142 } });
+    expect((await open(40, safe[1])).status).toBe(400);
+    expect(await current(40)).toEqual(second.game);
+
+    const { body: paid } = await cashOut(40);
+    expect(paid).toMatchObject({ balance: 1042, game: { status: 'won', payout: 142, minesAt: mines, hit: null } });
+    expect(await cashOut(40)).toEqual({ status: 409, body: { error: 'no_active_game' } });
+    expect(await current(40)).toBeNull();
+    expect((await call('GET', '/api/me', 40)).body.balance).toBe(1042);
+  });
+
+  it('loses the bet on a mine and shows where they all were', async () => {
+    await fund(41);
+    await start(41, 50, 3);
+    const { safe, mines } = await layout(41);
+    await open(41, safe[0]);
+    const { body } = await open(41, mines[1]);
+    expect(body).toMatchObject({ balance: 950, game: { status: 'lost', payout: 0, hit: mines[1], minesAt: mines } });
+    expect(await open(41, safe[1])).toEqual({ status: 409, body: { error: 'no_active_game' } });
+    expect((await call('GET', '/api/me', 41)).body.balance).toBe(950);
+  });
+
+  it('pays out by itself when the last safe cell is opened', async () => {
+    await fund(42);
+    await start(42, 10, 24);
+    const { safe } = await layout(42);
+    // One safe cell among 24 mines pays 25 × 0.9 = ×22.5.
+    expect((await open(42, safe[0])).body).toMatchObject({ balance: 990 + 225, game: { status: 'won', payout: 225 } });
+    expect(await current(42)).toBeNull();
+  });
+
+  it('keeps the seed secret while a game runs and proves the layout afterwards', async () => {
+    await fund(43);
+    const { body: started } = await start(43, 20, 10);
+    expect(await call('POST', '/api/fairness/rotate', 43, {})).toEqual({ status: 409, body: { error: 'game_in_progress' } });
+    const { safe, mines } = await layout(43);
+    await open(43, safe[0]);
+    await cashOut(43);
+
+    const { status, body: rotated } = await call('POST', '/api/fairness/rotate', 43, {});
+    expect(status).toBe(200);
+    const { serverSeed, clientSeed } = rotated.revealed;
+    expect(hashSeed(serverSeed)).toBe(started.game.proof.serverSeedHash);
+    expect(minePositions(serverSeed, clientSeed, started.game.proof.nonce, 10)).toEqual(mines);
+  });
+
+  it('rejects bets and fields outside the limits, and bets the player cannot cover', async () => {
+    await fund(44);
+    for (const [bet, mines] of [[4, 3], [1001, 3], [10, 2], [10, 25], [10.5, 3]]) {
+      expect((await start(44, bet, mines)).status, `bet ${bet}, ${mines} mines`).toBe(400);
+    }
+    expect((await start(44, 1000, 3)).body.balance).toBe(0);
+    expect((await open(44, 25)).status).toBe(400);
+
+    expect(await start(45, 10, 3)).toEqual({ status: 402, body: { error: 'insufficient_funds' } });
+    expect(await current(45)).toBeNull();
   });
 });
 

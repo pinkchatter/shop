@@ -9,16 +9,16 @@ import { t } from './lib/i18n';
 import { useMe } from './lib/queries';
 import { CasesScreen } from './screens/CasesScreen';
 import { EarnScreen } from './screens/EarnScreen';
+import { GamesScreen } from './screens/GamesScreen';
 import { InventoryScreen } from './screens/InventoryScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
-import { UpgradeScreen } from './screens/UpgradeScreen';
 import { useUI, type Tab } from './store';
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME ?? 'StellzStarbot';
 
 const screens: Record<Tab, () => React.ReactNode> = {
   cases: CasesScreen,
-  upgrade: UpgradeScreen,
+  games: GamesScreen,
   earn: EarnScreen,
   inventory: InventoryScreen,
   profile: ProfileScreen,

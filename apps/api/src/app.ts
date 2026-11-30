@@ -3,6 +3,11 @@ import path from 'node:path';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import {
+  MINES_CELLS,
+  MINES_MAX,
+  MINES_MAX_BET,
+  MINES_MIN,
+  MINES_MIN_BET,
   TOPUP_MAX,
   TOPUP_MIN,
   UPGRADE_MAX_ITEMS,
@@ -26,7 +31,8 @@ import { AppError } from './errors';
 import { hashSeed, newSeed } from './fairness';
 import { freeCaseAt, openCase } from './game';
 import type { Market } from './market';
-import { catalogVersions, inventory, openings, payments, promoCodes, promoRedemptions, seedHistory, transactions, users } from './schema';
+import { cashOut, currentMines, openCell, startMines } from './mines';
+import { catalogVersions, inventory, minesGames, openings, payments, promoCodes, promoRedemptions, seedHistory, transactions, users } from './schema';
 import { parseInitData } from './telegram';
 import { upgradeItems } from './upgrade';
 import { ensureUser, type UserRow } from './users';
@@ -62,6 +68,11 @@ const upgradeBody = z.object({
   targetId: z.string().min(1).max(64),
   version: z.string().max(32).optional(),
 });
+const minesStartBody = z.object({
+  bet: z.number().int().min(MINES_MIN_BET).max(MINES_MAX_BET),
+  mines: z.number().int().min(MINES_MIN).max(MINES_MAX),
+});
+const minesCellBody = z.object({ cell: z.number().int().min(0).max(MINES_CELLS - 1) });
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 
 export async function buildApp({ db, config, market, stars, crypto, webDist }: Deps) {
@@ -204,6 +215,14 @@ export async function buildApp({ db, config, market, stars, crypto, webDist }: D
         return upgradeItems(db, catalog, req.user.id, inventoryIds, targetId);
       });
 
+      api.get('/mines', async (req) => ({ game: await currentMines(db, req.user.id) }));
+      api.post('/mines/start', (req) => {
+        const { bet, mines } = minesStartBody.parse(req.body);
+        return startMines(db, req.user.id, bet, mines);
+      });
+      api.post('/mines/open', (req) => openCell(db, req.user.id, minesCellBody.parse(req.body).cell));
+      api.post('/mines/cashout', (req) => cashOut(db, req.user.id));
+
       api.get('/feed', async (): Promise<FeedEntry[]> => {
         const rows = await db
           .select({
@@ -247,6 +266,13 @@ export async function buildApp({ db, config, market, stars, crypto, webDist }: D
         const { clientSeed } = rotateBody.parse(req.body ?? {});
         return db.transaction(async (tx) => {
           const [user] = await tx.select().from(users).where(eq(users.id, req.user.id)).for('update');
+          // The mines of a running game come from this seed, so revealing it now would give them away.
+          const [playing] = await tx
+            .select({ id: minesGames.id })
+            .from(minesGames)
+            .where(and(eq(minesGames.userId, user.id), eq(minesGames.status, 'active')))
+            .limit(1);
+          if (playing) throw new AppError(409, 'game_in_progress');
           const revealed = { serverSeed: user.serverSeed, ...fairnessOf(user) };
           await tx.insert(seedHistory).values({ userId: user.id, ...revealed });
           const [next] = await tx

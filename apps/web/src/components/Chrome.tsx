@@ -1,4 +1,4 @@
-import { Backpack, Box, ChevronsUp, Gift, Plus, UserRound } from 'lucide-react';
+import { Backpack, Box, Gamepad2, Gift, Plus, UserRound } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { t, type Key } from '../lib/i18n';
 import { useMe } from '../lib/queries';
@@ -34,7 +34,7 @@ export function Header() {
 
 const tabs: { id: Tab; icon: typeof Box; label: Key }[] = [
   { id: 'cases', icon: Box, label: 'tab.cases' },
-  { id: 'upgrade', icon: ChevronsUp, label: 'tab.upgrade' },
+  { id: 'games', icon: Gamepad2, label: 'tab.games' },
   { id: 'earn', icon: Gift, label: 'tab.earn' },
   { id: 'inventory', icon: Backpack, label: 'tab.inventory' },
   { id: 'profile', icon: UserRound, label: 'tab.profile' },

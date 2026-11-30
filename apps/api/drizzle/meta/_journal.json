@@ -22,6 +22,13 @@
       "when": 1796041762563,
       "tag": "0002_upgrades",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796042605177,
+      "tag": "0003_mines",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ Telegram mini-app for [@StellzStarbot](https://t.me/StellzStarbot): players top 
 
 - **Cases** — six cases (one free every 24 hours) with published odds and an animated reel.
 - **Upgrade** — stake up to 10 owned items on a more valuable gift. Chance = stake ÷ target value × 90% (`UPGRADE_RETURN` in `packages/shared`), so the house keeps 10% on average. The stake is lost if it fails, and upgrades under a 0.1% chance are not offered.
+- **Mines** — a 5×5 field with 3–24 mines and a bet of 5–1,000 stars. Each safe cell raises the multiplier, which is the fair odds × 90% (`MINES_RETURN` in `packages/shared`), so the house keeps 10% on average whenever the player stops. One game pays at most 50,000 stars (`MINES_MAX_WIN`). The mines are placed before the first move by a Fisher–Yates shuffle driven by `HMAC-SHA256(server seed, "client seed:nonce:mines:i")`, and the seed cannot be revealed while a game is running.
 - **Provably fair** — every drop is `HMAC-SHA256(server seed, "client seed:nonce")`; the server seed's hash is shown up front and the seed is revealed on rotation.
 - **Balance** — top-ups with Telegram Stars and with Crypto Bot (@send), an append-only ledger, and transaction history.
 - **Inventory** — drops are stored per player and can be sold for stars.

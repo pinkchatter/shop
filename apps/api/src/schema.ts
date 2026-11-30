@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -10,6 +11,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { Prices, StoredCase } from './catalog';
 
@@ -118,6 +120,34 @@ export const upgrades = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('upgrades_user_idx').on(t.userId, t.id)],
+);
+
+export const minesGames = pgTable(
+  'mines_games',
+  {
+    id: serial('id').primaryKey(),
+    userId: userId(),
+    bet: integer('bet').notNull(),
+    mines: integer('mines').notNull(),
+    /** Cells holding a mine. Never sent to the player while the game is active. */
+    minesAt: jsonb('mines_at').$type<number[]>().notNull(),
+    /** Safe cells opened so far, in order. */
+    revealed: jsonb('revealed').$type<number[]>().notNull().default([]),
+    /** The mine that ended the game. */
+    hit: integer('hit'),
+    status: text('status', { enum: ['active', 'won', 'lost'] }).notNull().default('active'),
+    payout: integer('payout').notNull().default(0),
+    serverSeedHash: text('server_seed_hash').notNull(),
+    clientSeed: text('client_seed').notNull(),
+    nonce: integer('nonce').notNull(),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('mines_games_user_idx').on(t.userId, t.id),
+    // One unfinished game per player.
+    uniqueIndex('mines_games_active_idx').on(t.userId).where(sql`${t.status} = 'active'`),
+  ],
 );
 
 export const payments = pgTable('payments', {

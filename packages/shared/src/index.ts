@@ -100,7 +100,9 @@ export type TxType =
   | 'case_open'
   | 'item_sell'
   | 'promo'
-  | 'referral';
+  | 'referral'
+  | 'mines_bet'
+  | 'mines_win';
 
 export interface HistoryEntry {
   id: number;
@@ -142,4 +144,52 @@ export interface UpgradeResult {
   inventoryId: number | null;
   proof: FairnessProof;
   oddsVersion: string;
+}
+
+export const MINES_CELLS = 25;
+export const MINES_MIN = 3;
+export const MINES_MAX = 24;
+/** Share of the bet Mines returns on average, whenever the player stops; the rest is the house margin. */
+export const MINES_RETURN = 0.9;
+export const MINES_MIN_BET = 5;
+export const MINES_MAX_BET = 1000;
+/** Most one game can pay. A game pays out by itself once another cell would go past it. */
+export const MINES_MAX_WIN = 50_000;
+
+/** Payout multiplier after `safe` cells were opened on a field with `mines` mines: the fair odds times MINES_RETURN. */
+export function minesMultiplier(mines: number, safe: number): number {
+  let fair = 1;
+  for (let i = 0; i < safe; i++) fair *= (MINES_CELLS - i) / (MINES_CELLS - mines - i);
+  return fair * MINES_RETURN;
+}
+
+/** Stars a game pays when cashed out after `safe` opened cells. */
+export const minesPayout = (bet: number, mines: number, safe: number) =>
+  safe > 0 ? Math.floor(bet * minesMultiplier(mines, safe) + 1e-9) : 0;
+
+/** Whether one more cell may be opened: a safe one is left and its payout stays within the maximum win. */
+export const minesCanOpen = (bet: number, mines: number, safe: number) =>
+  safe < MINES_CELLS - mines && minesPayout(bet, mines, safe + 1) <= MINES_MAX_WIN;
+
+export interface MinesGame {
+  id: number;
+  bet: number;
+  mines: number;
+  status: 'active' | 'won' | 'lost';
+  /** Safe cells opened so far, in order. Cells are numbered 0–24, row by row. */
+  revealed: number[];
+  /** Multiplier of the opened cells. */
+  multiplier: number;
+  /** What cashing out pays now, or what the finished game paid. */
+  payout: number;
+  /** Where the mines were; null until the game is over. */
+  minesAt: number[] | null;
+  /** The mine that ended the game. */
+  hit: number | null;
+  proof: Omit<FairnessProof, 'roll'>;
+}
+
+export interface MinesMove {
+  game: MinesGame;
+  balance: number;
 }
