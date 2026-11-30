@@ -6,6 +6,7 @@ export const lang: Lang = requested.toLowerCase().startsWith('ru') ? 'ru' : 'en'
 
 const en = {
   'tab.cases': 'Cases',
+  'tab.upgrade': 'Upgrade',
   'tab.earn': 'Earn',
   'tab.inventory': 'Items',
   'tab.profile': 'Profile',
@@ -65,6 +66,27 @@ const en = {
   'inv.empty.text': 'Open a case and your drops will appear here',
   'inv.empty.cta': 'Go to cases',
   'inv.sold': 'Sold: +{amount}',
+  'up.title': 'Upgrade',
+  'up.text': 'Stake your gifts for a chance at a more valuable one',
+  'up.chance': 'Chance',
+  'up.stake': 'Your stake',
+  'up.target': 'Target',
+  'up.yours': 'Your items',
+  'up.pickItems': 'Choose your items',
+  'up.pickTarget': 'Choose a target',
+  'up.go': 'Upgrade',
+  'up.spinning': 'Upgrading…',
+  'up.won': 'Success!',
+  'up.wonText': '{name} is now in your inventory',
+  'up.lost': 'No luck',
+  'up.lostText': 'The items you staked are gone',
+  'up.again': 'Continue',
+  'up.limit': 'No more than {n} items at once',
+  'up.rule': 'Chance = your stake ÷ target value × {percent}%. If the upgrade fails, the staked items are lost.',
+  'up.firstItems': 'First choose the items you are ready to stake',
+  'up.noTargets': 'No gift fits this stake. Change the items you are staking',
+  'up.empty.title': 'Nothing to upgrade yet',
+  'up.empty.text': 'Win a gift in a case, then upgrade it here',
 
   'profile.balance': 'Balance',
   'profile.topup': 'Top up',
@@ -112,6 +134,7 @@ const en = {
   'error.item_not_found': 'This item is no longer in your inventory',
   'error.prices_changed': 'Prices have just been updated. Check the case and try again',
   'error.case_unavailable': 'This case is temporarily closed',
+  'error.upgrade_invalid': 'This upgrade is not available',
   'error.internal': 'Something went wrong, try again',
 };
 
@@ -119,6 +142,7 @@ export type Key = keyof typeof en;
 
 const ru: Record<Key, string> = {
   'tab.cases': 'Кейсы',
+  'tab.upgrade': 'Апгрейд',
   'tab.earn': 'Заработок',
   'tab.inventory': 'Предметы',
   'tab.profile': 'Профиль',
@@ -178,6 +202,27 @@ const ru: Record<Key, string> = {
   'inv.empty.text': 'Откройте кейс — призы появятся здесь',
   'inv.empty.cta': 'К кейсам',
   'inv.sold': 'Продано: +{amount}',
+  'up.title': 'Апгрейд',
+  'up.text': 'Поставьте свои подарки ради шанса получить более ценный',
+  'up.chance': 'Шанс',
+  'up.stake': 'Ваша ставка',
+  'up.target': 'Цель',
+  'up.yours': 'Ваши предметы',
+  'up.pickItems': 'Выберите предметы',
+  'up.pickTarget': 'Выберите цель',
+  'up.go': 'Улучшить',
+  'up.spinning': 'Улучшаем…',
+  'up.won': 'Успех!',
+  'up.wonText': '{name} уже в вашем инвентаре',
+  'up.lost': 'Не повезло',
+  'up.lostText': 'Поставленные предметы сгорели',
+  'up.again': 'Продолжить',
+  'up.limit': 'Не больше {n} предметов за раз',
+  'up.rule': 'Шанс = ваша ставка ÷ цена цели × {percent}%. При неудаче поставленные предметы сгорают.',
+  'up.firstItems': 'Сначала выберите предметы, которые готовы поставить',
+  'up.noTargets': 'Под такую ставку нет подходящего подарка. Измените набор предметов',
+  'up.empty.title': 'Пока нечего улучшать',
+  'up.empty.text': 'Выиграйте подарок в кейсе и улучшите его здесь',
 
   'profile.balance': 'Баланс',
   'profile.topup': 'Пополнить',
@@ -225,6 +270,7 @@ const ru: Record<Key, string> = {
   'error.item_not_found': 'Этого предмета уже нет в инвентаре',
   'error.prices_changed': 'Цены только что обновились. Проверьте кейс и попробуйте снова',
   'error.case_unavailable': 'Этот кейс временно закрыт',
+  'error.upgrade_invalid': 'Такой апгрейд недоступен',
   'error.internal': 'Что-то пошло не так, попробуйте ещё раз',
 };
 
@@ -244,6 +290,10 @@ const timeFormat = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', {
 });
 /** Day and time of an ISO timestamp in the user's time zone. */
 export const time = (iso: string) => timeFormat.format(new Date(iso));
+
+/** A percentage with as many decimals as its size needs. */
+export const percent = (value: number) =>
+  value >= 1 ? value.toFixed(1) : value >= 0.01 ? value.toFixed(2) : value.toFixed(4);
 
 export const fmt = (n: number) => n.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-US');
 

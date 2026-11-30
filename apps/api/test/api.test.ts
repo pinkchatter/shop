@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
-import type { CatalogInfo, OpenResult } from '@stellz/shared';
+import type { CatalogInfo, InventoryEntry, OpenResult, UpgradeResult } from '@stellz/shared';
+import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { baselinePrices } from '../src/catalog';
@@ -8,7 +9,7 @@ import { createCryptoPay } from '../src/cryptopay';
 import { createDb, type Db } from '../src/db';
 import { hashSeed, pick, roll } from '../src/fairness';
 import { createMarket, type Market } from '../src/market';
-import { promoCodes } from '../src/schema';
+import { inventory, promoCodes, users } from '../src/schema';
 import { ensureUser } from '../src/users';
 
 const cryptoToken = '1:crypto-test';
@@ -125,6 +126,73 @@ describe('market prices', () => {
     const restarted = createMarket({ db, log: { info() {}, warn() {}, error() {} } });
     await restarted.load();
     expect(restarted.catalog().version).toBe(market.catalog().version);
+  });
+});
+
+describe('upgrade', () => {
+  /** Gives the player one item worth `value` and seeds whose next roll falls below or above `at`. */
+  async function prepare(userId: number, value: number, want: 'below' | 'above', at: number) {
+    await call('GET', '/api/me', userId);
+    let clientSeed = '';
+    for (let i = 0; ; i++) {
+      clientSeed = `seed-${i}`;
+      const r = roll('server', clientSeed, 0);
+      if (want === 'below' ? r < at : r >= at) break;
+    }
+    await db.update(users).set({ serverSeed: 'server', clientSeed, nonce: 0 }).where(eq(users.id, userId));
+    const [row] = await db.insert(inventory).values({ userId, itemId: 'trophy', value }).returning({ id: inventory.id });
+    return row.id;
+  }
+  const upgrade = (userId: number, inventoryIds: number[], targetId: string, version?: string) =>
+    call<UpgradeResult>('POST', '/api/upgrade', userId, { inventoryIds, targetId, version });
+  const owned = async (userId: number) => (await call<InventoryEntry[]>('GET', '/api/inventory', userId)).body;
+
+  // A 50-star stake on the 100-star Gem has a 45% chance.
+  it('wins when the roll lands under the chance and hands over the target', async () => {
+    const id = await prepare(30, 50, 'below', 0.45);
+    const { status, body } = await upgrade(30, [id], 'gem');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ won: true, stake: 50, target: { id: 'gem', value: 100 } });
+    expect(body.chance).toBeCloseTo(0.45);
+    expect(body.proof.roll).toBe(roll('server', body.proof.clientSeed, 0));
+    expect(body.proof.roll).toBeLessThan(body.chance);
+    expect(await owned(30)).toMatchObject([{ id: body.inventoryId, item: { id: 'gem', value: 100 } }]);
+  });
+
+  it('takes the staked items when the roll lands above the chance', async () => {
+    const id = await prepare(31, 50, 'above', 0.45);
+    const { body } = await upgrade(31, [id], 'gem');
+    expect(body).toMatchObject({ won: false, inventoryId: null });
+    expect(body.proof.roll).toBeGreaterThanOrEqual(body.chance);
+    expect(await owned(31)).toEqual([]);
+    expect(await upgrade(31, [id], 'gem')).toEqual({ status: 404, body: { error: 'item_not_found' } });
+  });
+
+  it('adds up several items and uses a fresh roll each time', async () => {
+    const first = await prepare(32, 20, 'below', 0.45);
+    const [second] = await db.insert(inventory).values({ userId: 32, itemId: 'gem', value: 30 }).returning({ id: inventory.id });
+    const { body } = await upgrade(32, [first, second.id], 'gem');
+    expect(body).toMatchObject({ won: true, stake: 50 });
+    expect((await call('GET', '/api/fairness', 32)).body.nonce).toBe(1);
+  });
+
+  it('refuses an upgrade without costing the player anything', async () => {
+    const id = await prepare(33, 100, 'below', 1);
+    const refused = { status: 400, body: { error: 'upgrade_invalid' } };
+    // Not worth more than the stake, far too unlikely, not a prize.
+    expect(await upgrade(33, [id], 'gem')).toEqual(refused);
+    expect(await upgrade(33, [id], 'unknown')).toEqual(refused);
+    const cheap = await prepare(33, 3, 'below', 1);
+    expect(await upgrade(33, [cheap], 'plush-pepe')).toEqual(refused);
+
+    expect(await upgrade(33, [id, id], 'eternal-rose')).toEqual({ status: 400, body: { error: 'bad_request' } });
+    expect(await upgrade(33, [id], 'eternal-rose', 'stale')).toEqual({ status: 409, body: { error: 'prices_changed' } });
+    // Somebody else's item.
+    await call('GET', '/api/me', 34);
+    expect(await upgrade(34, [id], 'eternal-rose')).toEqual({ status: 404, body: { error: 'item_not_found' } });
+
+    expect((await owned(33)).map((entry) => entry.id).sort()).toEqual([id, cheap].sort());
+    expect((await call('GET', '/api/fairness', 33)).body.nonce).toBe(0);
   });
 });
 

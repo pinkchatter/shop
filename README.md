@@ -5,6 +5,7 @@ Telegram mini-app for [@StellzStarbot](https://t.me/StellzStarbot): players top 
 ## What the prototype does
 
 - **Cases** — six cases (one free every 24 hours) with published odds and an animated reel.
+- **Upgrade** — stake up to 10 owned items on a more valuable gift. Chance = stake ÷ target value × 90% (`UPGRADE_RETURN` in `packages/shared`), so the house keeps 10% on average. The stake is lost if it fails, and upgrades under a 0.1% chance are not offered.
 - **Provably fair** — every drop is `HMAC-SHA256(server seed, "client seed:nonce")`; the server seed's hash is shown up front and the seed is revealed on rotation.
 - **Balance** — top-ups with Telegram Stars and with Crypto Bot (@send), an append-only ledger, and transaction history.
 - **Inventory** — drops are stored per player and can be sold for stars.

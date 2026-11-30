@@ -15,6 +15,13 @@
       "when": 1796040238360,
       "tag": "0001_catalog_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796041762563,
+      "tag": "0002_upgrades",
+      "breakpoints": true
     }
   ]
 }

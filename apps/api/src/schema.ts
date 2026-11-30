@@ -1,5 +1,6 @@
 import {
   bigint,
+  boolean,
   doublePrecision,
   index,
   integer,
@@ -88,11 +89,35 @@ export const inventory = pgTable(
     userId: userId(),
     itemId: text('item_id').notNull(),
     value: integer('value').notNull(),
-    status: text('status', { enum: ['owned', 'sold'] }).notNull().default('owned'),
-    openingId: integer('opening_id').notNull(),
+    status: text('status', { enum: ['owned', 'sold', 'upgraded'] }).notNull().default('owned'),
+    /** How the item was won: exactly one of the two is set. */
+    openingId: integer('opening_id'),
+    upgradeId: integer('upgrade_id'),
     createdAt: createdAt(),
   },
   (t) => [index('inventory_user_idx').on(t.userId, t.status)],
+);
+
+export const upgrades = pgTable(
+  'upgrades',
+  {
+    id: serial('id').primaryKey(),
+    userId: userId(),
+    /** Inventory rows given up. */
+    inventoryIds: jsonb('inventory_ids').$type<number[]>().notNull(),
+    stake: integer('stake').notNull(),
+    targetItemId: text('target_item_id').notNull(),
+    targetValue: integer('target_value').notNull(),
+    chance: doublePrecision('chance').notNull(),
+    won: boolean('won').notNull(),
+    catalogVersion: text('catalog_version').notNull(),
+    serverSeedHash: text('server_seed_hash').notNull(),
+    clientSeed: text('client_seed').notNull(),
+    nonce: integer('nonce').notNull(),
+    roll: doublePrecision('roll').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('upgrades_user_idx').on(t.userId, t.id)],
 );
 
 export const payments = pgTable('payments', {

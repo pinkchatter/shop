@@ -3,7 +3,7 @@ import { ApiError } from './lib/api';
 import { errorText } from './lib/i18n';
 import { haptic } from './lib/telegram';
 
-export type Tab = 'cases' | 'earn' | 'inventory' | 'profile';
+export type Tab = 'cases' | 'upgrade' | 'earn' | 'inventory' | 'profile';
 
 interface Toast {
   id: number;

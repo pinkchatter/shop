@@ -11,12 +11,14 @@ import { CasesScreen } from './screens/CasesScreen';
 import { EarnScreen } from './screens/EarnScreen';
 import { InventoryScreen } from './screens/InventoryScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
+import { UpgradeScreen } from './screens/UpgradeScreen';
 import { useUI, type Tab } from './store';
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME ?? 'StellzStarbot';
 
 const screens: Record<Tab, () => React.ReactNode> = {
   cases: CasesScreen,
+  upgrade: UpgradeScreen,
   earn: EarnScreen,
   inventory: InventoryScreen,
   profile: ProfileScreen,

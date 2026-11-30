@@ -6,7 +6,7 @@ import { animate, AnimatePresence, motion, useMotionValue } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../lib/api';
-import { clock, t, time, tr } from '../lib/i18n';
+import { clock, percent, t, time, tr } from '../lib/i18n';
 import { patchMe, refreshWallet, useCases, useCatalog, useCountdown, useMe, useSell } from '../lib/queries';
 import { haptic } from '../lib/telegram';
 import { notifyError, ui, useUI } from '../store';
@@ -29,8 +29,6 @@ function sample(drops: CaseDrop[]): Item {
   }
   return drops[drops.length - 1].item;
 }
-
-const percent = (chance: number) => (chance >= 1 ? chance.toFixed(1) : chance >= 0.01 ? chance.toFixed(2) : chance.toFixed(4));
 
 /** Filler cells follow the real odds; only the winner cell carries the outcome, which the server already decided. */
 const makeStrip = (drops: CaseDrop[], winner?: Item) =>

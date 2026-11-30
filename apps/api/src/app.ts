@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import {
   TOPUP_MAX,
   TOPUP_MIN,
+  UPGRADE_MAX_ITEMS,
   type CatalogInfo,
   type Fairness,
   type FeedEntry,
@@ -27,6 +28,7 @@ import { freeCaseAt, openCase } from './game';
 import type { Market } from './market';
 import { catalogVersions, inventory, openings, payments, promoCodes, promoRedemptions, seedHistory, transactions, users } from './schema';
 import { parseInitData } from './telegram';
+import { upgradeItems } from './upgrade';
 import { ensureUser, type UserRow } from './users';
 import { applyTx, creditPayment } from './wallet';
 
@@ -51,6 +53,15 @@ const topupBody = z.object({ amount: z.number().int().min(TOPUP_MIN).max(TOPUP_M
 const promoBody = z.object({ code: z.string().trim().min(1).max(32) });
 const rotateBody = z.object({ clientSeed: z.string().trim().min(1).max(64).optional() });
 const openBody = z.object({ version: z.string().max(32).optional() });
+const upgradeBody = z.object({
+  inventoryIds: z
+    .array(z.number().int().positive())
+    .min(1)
+    .max(UPGRADE_MAX_ITEMS)
+    .refine((ids) => new Set(ids).size === ids.length),
+  targetId: z.string().min(1).max(64),
+  version: z.string().max(32).optional(),
+});
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 
 export async function buildApp({ db, config, market, stars, crypto, webDist }: Deps) {
@@ -122,7 +133,12 @@ export async function buildApp({ db, config, market, stars, crypto, webDist }: D
       api.get('/me', (req) => toMe(req.user));
       api.get('/cases', (): CatalogInfo => {
         const catalog = market.catalog();
-        return { version: catalog.version, pricesAt: market.pricesAt().toISOString(), cases: catalog.publicCases };
+        return {
+          version: catalog.version,
+          pricesAt: market.pricesAt().toISOString(),
+          cases: catalog.publicCases,
+          items: [...catalog.items].sort((a, b) => a.value - b.value),
+        };
       });
 
       api.post('/cases/:id/open', (req) => {
@@ -179,6 +195,14 @@ export async function buildApp({ db, config, market, stars, crypto, webDist }: D
           return { balance: await applyTx(tx, req.user.id, total, 'item_sell'), sold: sold.length };
         }),
       );
+
+      api.post('/upgrade', (req) => {
+        const { inventoryIds, targetId, version } = upgradeBody.parse(req.body);
+        const catalog = market.catalog();
+        // The chance on screen was computed from these prices; if they changed, show the new ones first.
+        if (version && version !== catalog.version) throw new AppError(409, 'prices_changed');
+        return upgradeItems(db, catalog, req.user.id, inventoryIds, targetId);
+      });
 
       api.get('/feed', async (): Promise<FeedEntry[]> => {
         const rows = await db

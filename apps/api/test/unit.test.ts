@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { UPGRADE_MIN_CHANCE, UPGRADE_RETURN, upgradeChance } from '@stellz/shared';
 import { describe, expect, it } from 'vitest';
 import { starsToUsd } from '../src/cryptopay';
 import { pick, roll } from '../src/fairness';
@@ -59,4 +60,23 @@ describe('telegram init data', () => {
 it('prices stars in USD rounded up to the cent', () => {
   expect(starsToUsd(100, 65)).toBe('1.54');
   expect(starsToUsd(650, 65)).toBe('10.00');
+});
+
+describe('upgrade chance', () => {
+  it('returns the same share of the stake whatever the target', () => {
+    for (const [stake, target] of [[3, 15], [50, 100], [99, 100], [600, 497_640], [31_463, 114_104]]) {
+      expect(upgradeChance(stake, target)! * target, `${stake} → ${target}`).toBeCloseTo(stake * UPGRADE_RETURN, 9);
+    }
+    expect(UPGRADE_RETURN).toBeLessThan(1);
+  });
+
+  it('never offers a sure thing, a downgrade or a near-impossible shot', () => {
+    expect(upgradeChance(100, 100)).toBeNull();
+    expect(upgradeChance(100, 50)).toBeNull();
+    expect(upgradeChance(0, 50)).toBeNull();
+    expect(upgradeChance(Number.NaN, 50)).toBeNull();
+    expect(upgradeChance(3, 497_640)).toBeNull();
+    expect(upgradeChance(1, 900)).toBe(UPGRADE_MIN_CHANCE);
+    expect(upgradeChance(99, 100)).toBeLessThan(1);
+  });
 });
